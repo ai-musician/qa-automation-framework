@@ -3,6 +3,7 @@ Fixtures: setup code that pytest runs for the tests.
 Tests use a fixture just by naming it as a parameter, e.g. def test_x(client).
 """
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -66,7 +67,9 @@ def pytest_unconfigure(config):
 
 
 def start_mock_server() -> subprocess.Popen:
-    process = subprocess.Popen([sys.executable, "-m", "mock_server.app"])
+    # its gRPC side listens where the gRPC tests will look (GRPC_TARGET); an empty GRPC_TARGET turns it off
+    grpc_port = settings.env.grpc_target.rpartition(":")[2]
+    process = subprocess.Popen([sys.executable, "-m", "mock_server.app"], env={**os.environ, "GRPC_PORT": grpc_port})
 
     # The server needs a moment to start. Try for up to 5 seconds.
     for _ in range(50):
@@ -80,12 +83,12 @@ def start_mock_server() -> subprocess.Popen:
 
 
 # ---------- Allure labels ----------
-LAYERS = {"api": "API", "ui": "UI", "perf": "Performance"}      # pytest marker -> Allure epic
+LAYERS = {"api": "API", "grpc": "gRPC", "ui": "UI", "perf": "Performance"}      # pytest marker -> Allure epic
 
 
 @pytest.fixture(autouse=True)
 def allure_labels(request):
-    """Groups the Allure report by layer (API / UI / Performance) and by test module (users, transactions...)."""
+    """Groups the Allure report by layer (API / gRPC / UI / Performance) and by test module (users, transactions...)."""
     epic = next((name for marker, name in LAYERS.items() if request.node.get_closest_marker(marker)), "Other")
     allure.dynamic.epic(epic)
     module = request.node.module.__name__.rsplit(".", 1)[-1]       # tests.api.test_users -> test_users

@@ -2,7 +2,7 @@
 #
 # The API, its Postgres database and the tests run in Docker containers (docker-compose.yml): the same commands as on a laptop.
 #
-#   functional   API + UI + database tests (`pytest -n auto`: in parallel)   ~1-2 min
+#   functional   API + gRPC + UI + database tests (`pytest -n auto`: in parallel)   ~1-2 min
 #   changes      decides whether the performance tests are needed (see PERF_PATHS below)
 #   performance  load + concurrency tests (`pytest -m perf`)           ~1 min
 #                only starts if functional passed: no point load-testing a broken build
@@ -415,9 +415,10 @@ jobs:
       - name: Run API + UI tests against the QA environment
         run: |
           # the same test image as every other job; only the address and the keys change (--no-deps: no local API).
-          # DATABASE_URL empty: that API keeps its data in memory, so the database tests skip themselves
+          # DATABASE_URL empty: that API keeps its data in memory, so the database tests skip themselves.
+          # GRPC_TARGET empty: its security group opens only the REST port, so the gRPC tests skip themselves too
           docker compose run --rm --no-deps \
-            -e BASE_URL="$API_URL" -e API_BASE_URL="$API_URL" -e API_KEY -e ADMIN_API_KEY -e DATABASE_URL= \
+            -e BASE_URL="$API_URL" -e API_BASE_URL="$API_URL" -e API_KEY -e ADMIN_API_KEY -e DATABASE_URL= -e GRPC_TARGET= \
             tests
 
       - name: Upload reports

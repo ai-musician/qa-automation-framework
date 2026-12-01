@@ -39,3 +39,10 @@ def assert_valid_transaction(tx: dict):
     if tx["type"] == "transfer":
         assert tx.get("recipientId"), "transfer missing recipientId"
     assert tx.get("status") == "completed", f"status is {tx.get('status')}"
+
+
+def assert_grpc_error(err, code, *words):
+    """A gRPC call failed with this status code (grpc.StatusCode.NOT_FOUND...), and its message has these words."""
+    assert err.code() == code, f"Expected gRPC {code.name}, got {err.code().name}: {err.details()}"
+    for word in words:
+        assert word in (err.details() or ""), f"Expected {word!r} in the error message, got {err.details()!r}"

@@ -1,5 +1,5 @@
 # Two images from one file:
-#   api    the mock fintech API (Flask, and the Postgres driver)
+#   api    the mock fintech API: REST (Flask) and gRPC, and the Postgres driver
 #   tests  pytest + Playwright with the browsers already installed
 # Built and run together by docker-compose.yml.
 
@@ -7,10 +7,11 @@ FROM python:3.12-slim AS api
 WORKDIR /app
 COPY requirements.txt .
 # the same versions as the tests use, but only what the API needs
-RUN grep -iE '^(flask|psycopg|psycopg-pool)[=\[]' requirements.txt | xargs pip install --no-cache-dir
+RUN grep -iE '^(flask|psycopg|psycopg-pool|grpcio|protobuf)[=\[]' requirements.txt | xargs pip install --no-cache-dir
 COPY mock_server/ mock_server/
-ENV HOST=0.0.0.0 PORT=5050
-EXPOSE 5050
+COPY grpc_api/ grpc_api/
+ENV HOST=0.0.0.0 PORT=5050 GRPC_PORT=50052
+EXPOSE 5050 50052
 # not root: the same UID as k8s/api.yaml, and a number so that Kubernetes' runAsNonRoot can verify it
 USER 10001:10001
 HEALTHCHECK --interval=2s --timeout=2s --retries=15 \

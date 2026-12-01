@@ -14,6 +14,9 @@ The fake fintech API (plus a tiny web UI) that the tests run against.
     POST   /debug/crash                 end the process, as a crash would (admin; only with FAULT_INJECTION=on)
     GET    /ui                          mock frontend (registration + transactions)
 
+    gRPC   finpay.v1.UserService on port 50052 (grpc_api/users.proto, mock_server/grpc_server.py): the same users and
+           transactions, over gRPC
+
 Users and transactions live in Postgres when DATABASE_URL is set (docker-compose.yml runs one), otherwise in Python
 dicts that disappear when the server stops (mock_server/store.py). Sessions are always in memory (Redis in the real system).
 
@@ -436,4 +439,12 @@ if __name__ == "__main__":
     # ignore it and be killed only when the grace period runs out, so exit straight away instead.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     # HOST=0.0.0.0 in Docker, so other containers can reach it; the default only accepts this machine
-    app.run(host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "5050")))
+    host = os.getenv("HOST", "127.0.0.1")
+    # The gRPC API (mock_server/grpc_server.py) on GRPC_PORT, sharing this process's store and API keys; GRPC_PORT=""
+    # turns it off. Started first: it runs in background threads, while app.run() below blocks.
+    if grpc_port := os.getenv("GRPC_PORT", "50052"):
+        from mock_server import grpc_server
+        # keep the reference: a grpc.Server that gets garbage-collected stops serving
+        grpc_api = grpc_server.serve(host, int(grpc_port), db=db, api_keys=API_KEYS, validate_user=validate_user,
+                                     now=now)
+    app.run(host=host, port=int(os.getenv("PORT", "5050")))

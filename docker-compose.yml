@@ -1,11 +1,11 @@
 # Three containers, like a service, its database and a test runner in a real pipeline:
 #
 #   db     Postgres, from the official image (nothing to build)
-#   api    the mock API (Dockerfile, target api), which keeps its users and transactions in db
+#   api    the mock API (Dockerfile, target api): REST on 5050, gRPC on 50052; keeps its users and transactions in db
 #   tests  pytest + Playwright (Dockerfile, target tests), which call the api and check what it stored in db
 #
 # Compose starts them in that order, each one once the one before it is healthy, on a private network where each
-# container is reachable by its service name: http://api:5050, postgresql://...@db:5432.
+# container is reachable by its service name: http://api:5050, api:50052 (gRPC), postgresql://...@db:5432.
 #
 #   docker compose run --rm --build tests                  # API + UI + DB tests, in parallel (pytest -n auto)
 #   docker compose run --rm --build tests pytest -m perf   # performance tests (PERF_LOAD=3 docker compose run ... for 3x)
@@ -48,6 +48,7 @@ services:
       DATABASE_URL: *database-url      # "db" is the service name above: Docker's network resolves it
     ports:
       - "5050:5050"
+      - "50052:50052"                  # gRPC (grpc_api/users.proto)
 
   tests:
     build:
@@ -59,6 +60,7 @@ services:
     environment:
       BASE_URL: http://api:5050         # "api" is the service name above: Docker's network resolves it
       API_BASE_URL: http://api:5050
+      GRPC_TARGET: api:50052           # the API's gRPC side, for tests/grpc
       START_MOCK_SERVER: "false"
       DATABASE_URL: *database-url      # the same database the API writes to, for the checks in tests/db
       PERF_LOAD: ${PERF_LOAD:-1}

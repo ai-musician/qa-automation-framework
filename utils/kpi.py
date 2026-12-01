@@ -186,7 +186,7 @@ def suites(junit_files: list[Path]) -> list[dict]:
                 suite["failed"] += 1
             elif case.find("skipped") is not None:
                 suite["skipped"] += 1
-    order = ["api", "ui", "perf"]
+    order = ["api", "grpc", "ui", "perf"]
     return sorted(per.values(), key=lambda s: order.index(s["key"]) if s["key"] in order else len(order))
 
 
@@ -919,7 +919,7 @@ ICON.update({
     "moon": '<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/>',
     "bug": '<rect x="7.5" y="7.5" width="9" height="12" rx="4.5"/><path d="M12 11v8.5M7.5 13H4M20 13h-3.5M5 8.5l2.8 1.6M19 8.5l-2.8 1.6M5 18.5l2.8-1.8M19 18.5l-2.8-1.8M9.5 7.5a2.5 2.5 0 0 1 5 0"/>',
 })
-SUITE_INFO = {"api": ("API tests", "code"), "ui": ("UI tests", "monitor"), "perf": ("Performance tests", "gauge")}
+SUITE_INFO = {"api": ("API tests", "code"), "grpc": ("gRPC tests", "code"), "ui": ("UI tests", "monitor"), "perf": ("Performance tests", "gauge")}
 
 JS += """
 // dark / light switch: follows the system until chosen, then remembers the choice (when storage is available)
@@ -999,7 +999,7 @@ def to_html(k: dict, sections: dict, latency: list, callouts: list, history: lis
     green_suites = sum(not s["failed"] for s in suite_list)
     run_label = f"run #{ctx['run']}" if ctx["run"] else "this local run"
     login = next((s for s in latency if s["name"] == CRITICAL_PATH), None)
-    short = {"api": "API", "ui": "UI", "perf": "performance"}
+    short = {"api": "API", "grpc": "gRPC", "ui": "UI", "perf": "performance"}
     names = [short.get(s["key"], s["key"]) for s in suite_list]
     suite_names = ", ".join(names[:-1]) + (f" and {names[-1]}" if len(names) > 1 else names[0] if names else "")
     out = []
@@ -1076,7 +1076,7 @@ def to_html(k: dict, sections: dict, latency: list, callouts: list, history: lis
     rate = pct(passed, run_count, 1) if run_count else 0
     secs = {s["key"]: s["seconds"] for s in suite_list}
     num, unit = duration(sum(secs.values()))
-    split = " · ".join(f"{label} {secs[key]:.1f} s" for key, label in (("api", "API"), ("ui", "UI"), ("perf", "Load"))
+    split = " · ".join(f"{label} {secs[key]:.1f} s" for key, label in (("api", "API"), ("grpc", "gRPC"), ("ui", "UI"), ("perf", "Load"))
                        if key in secs)
     out.append('<section class="signals" aria-label="This run">')
     out.append(tile("Pass Rate", "report", f"{rate:g}", "%", "Zero failed tests" if not failed else f"{failed} failed",
