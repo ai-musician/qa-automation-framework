@@ -3,10 +3,10 @@
 [![tests](https://github.com/ai-musician/qa-automation-framework/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ai-musician/qa-automation-framework/actions/workflows/tests.yml?query=branch%3Amain)
 
 A test automation framework for a fintech API and web UI, with a mock LLM inference service for performance and
-reliability testing. Tests go through the **REST API**, the **web UI**, the **database**, and the system **under load
+reliability testing. Tests go through the **REST API**, **gRPC**, the **web UI**, the **database**, and the system **under load
 and failure** on Kubernetes.
 
-- **Stack:** Python 3.12 · pytest · Playwright · Docker · Postgres · Kubernetes (kind) · GitHub Actions · AWS CloudFormation · Allure
+- **Stack:** Python 3.12 · pytest · Playwright · gRPC/protobuf · Docker · Postgres · Kubernetes (kind) · GitHub Actions · AWS CloudFormation · Allure
 - **Results:** 13 API defects found, each with a guarding test · chaos test: **0 failed replies** on graceful pod shutdown ·
   rolling upgrades (good and broken version) under load: **0 failed replies** · load tests gated on TP99 SLOs
 - **Release gate:** CI is the pre-release regression gate. Every pull request and merge runs the full suite on Docker and
@@ -33,6 +33,7 @@ repo's docs and the runbook. It comes with an evaluation harness that grades its
 |---|---|
 | **Test design** | Data-driven negative tests (76 cases in JSON), factories, page objects, self-cleaning fixtures, [custom assertions](#design-decisions) |
 | **Finding real bugs** | [13 defects found in the API](#bugs-found-in-the-mock-api-and-fixed), each with a guarding test and a severity |
+| **More than one protocol** | [A gRPC service](#grpc-the-same-users-over-a-second-protocol) tested for status codes, auth on every RPC, server streaming, agreement with REST, and a `.proto` contract check |
 | **Beyond the response** | [Database tests](#the-database-postgres-in-docker) that read the tables: money stored exactly, no orphans, a unique-email race |
 | **Performance engineering** | [Load tests with TP99 SLOs](#performance-testing), lost-write checks, and [LLM streaming metrics](#inference-performance) (TTFT, time between tokens) |
 | **Resilience** | [Chaos tests](#chaos-testing-losing-an-inference-pod-under-load) and [zero-downtime upgrade tests](#rolling-upgrades-releasing-under-load) on Kubernetes |
@@ -42,7 +43,7 @@ repo's docs and the runbook. It comes with an evaluation harness that grades its
 
 **Contents:** [Quick start](#quick-start) · [Docker](#or-in-docker-nothing-to-install-but-docker) ·
 [Kubernetes](#run-on-kubernetes) · [Project layout](#project-layout) · [System under test](#the-system-under-test) ·
-[Design decisions](#design-decisions) · [Database](#the-database-postgres-in-docker) · [AWS](#aws-qa-environment) ·
+[Design decisions](#design-decisions) · [gRPC](#grpc-the-same-users-over-a-second-protocol) · [Database](#the-database-postgres-in-docker) · [AWS](#aws-qa-environment) ·
 [Reporting](#reporting) · [KPIs](#qa-kpis) · [Performance](#performance-testing) · [CI/CD](#cicd-github-actions) ·
 [Bugs found](#bugs-found-in-the-mock-api-and-fixed)
 
@@ -116,6 +117,8 @@ docker compose run --rm --build --no-deps \
 ```
 
 - `--no-deps`: don't start the local API container; the tests only call the QA server.
+- The gRPC tests look for the API's gRPC port at `GRPC_TARGET`: add `-e GRPC_TARGET=grpc.qa.finpay.example:443`, or
+  `-e GRPC_TARGET=` to skip them if that environment doesn't expose gRPC.
 - `-e API_KEY` with no value passes the key in from your shell or a CI secret. Keys are never in the image:
   `.dockerignore` keeps `.env` files out.
 - The tests clean up the data they create, but on a shared QA server use dedicated test accounts, and run
@@ -285,9 +288,13 @@ Dockerfile            Two images: api (the mock API) and tests (pytest + Playwri
 docker-compose.yml    Runs Postgres, the API and the tests in separate containers
 mock_server/
   app.py              The system under test: a Flask stand-in for the API gateway + services
+  grpc_server.py      The same users and transactions over gRPC, in the same process and store
   store.py            Where the API keeps users and transactions: Postgres (DATABASE_URL) or in memory
   schema.sql          The Postgres tables, created by the API when it starts
   static/index.html   Mock frontend (sign in, register user, send transaction, history)
+grpc_api/
+  users.proto         The gRPC contract (finpay.v1.UserService)
+  users_pb2*.py       Generated from users.proto, never edited by hand
 config.py             Environment configuration (which URLs, which API keys)
 conftest.py           Starts the mock server once (also for parallel runs); fixtures: API clients, fresh_user
 utils/
@@ -301,6 +308,9 @@ utils/
 tests/
   api/                API tests: auth, users, transactions
     test_negative_data.py   Data-driven negative tests, one run per case in data/negative/
+  grpc/
+    test_user_service.py  gRPC: status codes, auth on every RPC, streaming, the same data as REST
+    test_contract.py      The .proto contract: generated code up to date, field numbers never change
   ui/
     pages.py          Page Object for the frontend (FinPayPage)
     test_ui_*.py      UI tests: registration, transactions, error messages
@@ -359,7 +369,8 @@ All errors use one shape, which the tests rely on:
            "details": {"email": "email must be a valid email address"}}}
 ```
 
-Users `123` and `456` are always seeded.
+Users `123` and `456` are always seeded. The same users and transactions are also served over gRPC on port 50052:
+see [gRPC](#grpc-the-same-users-over-a-second-protocol).
 `GET /api/transactions/:userId` returns an envelope: `{"count": 2, "transactions": [...]}`.
 
 ### Assumptions
@@ -468,6 +479,67 @@ service and its test runner are deployed separately; pointing the tests image at
 
 ---
 
+## gRPC: the same users over a second protocol
+
+The API also serves its users and transactions over gRPC: `finpay.v1.UserService`, defined in
+[`grpc_api/users.proto`](grpc_api/users.proto). It runs in the same process as the REST API
+([`mock_server/grpc_server.py`](mock_server/grpc_server.py)) and uses the same store, API keys and validation rules.
+So a user created over REST can be read over gRPC and the other way round, in memory or on Postgres.
+
+| RPC | Kind | Errors |
+|---|---|---|
+| `GetUser` | unary | `NOT_FOUND` |
+| `CreateUser` | unary | `INVALID_ARGUMENT` (the message names the field), `ALREADY_EXISTS` (email, case-insensitive) |
+| `ListTransactions` | **server streaming**: one message per transaction, oldest first | `PERMISSION_DENIED` (another user's), `NOT_FOUND` |
+| every RPC | | `UNAUTHENTICATED` without a valid key in the metadata: `authorization: Bearer <api key>` |
+
+Money travels as whole cents (`int64 amount_cents`: 19.99 is 1999), so no client gets a float that drifts.
+The port is 50052, not the usual 50051, because local tools such as Multipass often hold 50051.
+
+**What changes when testing gRPC instead of REST**
+
+| | REST | gRPC |
+|---|---|---|
+| Contract | the JSON shapes the tests assert | the `.proto` file, compiled into client code |
+| Errors | HTTP status + JSON error body | a status code (`NOT_FOUND`, `INVALID_ARGUMENT`...) + a message |
+| Credentials | `Authorization` header | metadata, sent with each call |
+| Lists | one response, `{"count", "transactions"}` | a stream of messages; an error arrives while the stream is read |
+| Timeouts | per request | a deadline on every call (5 s in the tests), so a hung server fails a test instead of hanging the run |
+| Compatibility | field names | **field numbers**: renumbering a field breaks every deployed client, even with the same name |
+
+**The tests** (`tests/grpc`, 29 cases):
+
+- **Every RPC's status codes**, including each invalid field and a duplicate email in different case.
+- **Authentication on every RPC**, not only one: no key and a wrong key, for all three.
+- **Streaming:** all transactions, in order, with exact cents (0.01, 19.99, 999,999.99), and an empty stream that
+  ends cleanly. Permission is checked before the user lookup, so `NOT_FOUND` can't reveal which users exist.
+- **Both protocols agree:** a user created over REST reads the same over gRPC, and the other way round,
+  timestamps included.
+- **The contract** (`test_contract.py`, no server needed): the generated code matches `users.proto`, and existing
+  field numbers, enum values and RPC signatures haven't changed. Adding a field with a new number passes.
+
+Each call is logged to `api.log` and attached to the Allure report like the REST calls, with the API key masked in
+the metadata.
+
+**Checked by breaking things on purpose:**
+- Removing the permission check fails 2 tests.
+- Computing cents as `int(amount * 100)` fails the streaming test, because 19.99 becomes 1998.
+- Renumbering `User.email` fails the contract test: before regenerating the code, the generated-code check fails;
+  after regenerating, the field-number check fails.
+
+**Where they run:** a plain `pytest` (the mock server starts its gRPC side on the port in `GRPC_TARGET`), Docker
+Compose (`api:50052`, on Postgres), and Kubernetes (the `api` Service has two named ports, `http` and `grpc`). The
+AWS QA environment opens only the REST port, so CI runs the tests there with `GRPC_TARGET` empty, and they skip
+themselves the way the database tests do without `DATABASE_URL`.
+
+After changing `users.proto`, regenerate the code:
+
+```bash
+python -m grpc_tools.protoc -I . --python_out=. --pyi_out=. --grpc_python_out=. grpc_api/users.proto
+```
+
+---
+
 ## The database (Postgres in Docker)
 
 In Docker Compose the API stores its users and transactions in a real Postgres database, running in its own
@@ -566,6 +638,7 @@ Settings come from environment variables, optionally loaded from `.env.<ENV_NAME
 | `API_BASE_URL` | `http://localhost:5050` | API gateway URL |
 | `API_KEY` / `ADMIN_API_KEY` | demo keys | credentials for the user / admin role |
 | `START_MOCK_SERVER` | `true` | `false` when testing a deployed environment (and in Docker, where the API has its own container) |
+| `GRPC_TARGET` | `localhost:50052` | the API's gRPC port (`host:port`); empty skips the gRPC tests |
 
 Example `.env.staging` (git-ignored, so real keys are never committed):
 
@@ -784,6 +857,9 @@ by the data-driven negative tests on their first run (16 of 76 cases failed agai
 - **Fail on performance regressions:** the KPI review already calls out a TP99 that is 40% worse than its trend over
   the last 8 merges; on a real service with stable test hardware I'd make that block the merge, not just warn.
 - **Contract tests:** validate responses against an OpenAPI schema so services and the gateway can't drift apart.
+- **More gRPC:** `buf breaking` against main instead of the hand-written field-number check, rich error details
+  (`google.rpc.BadRequest` naming each invalid field), TLS, the standard health service for Kubernetes gRPC
+  probes, and load tests over gRPC (ghz).
 - **Bigger load tests:** k6 or Locust for longer runs (soak tests over hours, ramping to find the breaking point),
   run from CI against staging rather than a laptop.
 - **Cross-browser UI runs:** chromium, firefox and webkit in CI.
@@ -807,5 +883,17 @@ curl localhost:5050/api/users/123 -H "Authorization: Bearer $TOKEN"
 ```
 
 Or open http://localhost:5050/ui and sign in with `user-api-key`.
+
+The gRPC side, while the server runs:
+
+```bash
+python - <<'EOF'
+import grpc
+from grpc_api import users_pb2, users_pb2_grpc
+
+stub = users_pb2_grpc.UserServiceStub(grpc.insecure_channel("localhost:50052"))
+print(stub.GetUser(users_pb2.GetUserRequest(id="123"), metadata=[("authorization", "Bearer user-api-key")], timeout=5))
+EOF
+```
 
 To load the sample data in `data/`: `python scripts/create_users.py`

@@ -1,5 +1,5 @@
 # The mock fintech API on Kubernetes: the same `api` image as docker-compose.yml, behind a Service named `api`,
-# so the tests reach it at http://api:5050 exactly as they do in Docker Compose.
+# so the tests reach it at http://api:5050 (and gRPC at api:50052) exactly as they do in Docker Compose.
 #
 # The API keys come from the `api-keys` Secret, which scripts/k8s_test.sh generates for every run (never committed).
 apiVersion: apps/v1
@@ -27,7 +27,8 @@ spec:
           image: qa-api:local
           imagePullPolicy: Never          # built and loaded into the cluster by scripts/k8s_test.sh, not pulled
           ports:
-            - containerPort: 5050
+            - {name: http, containerPort: 5050}
+            - {name: grpc, containerPort: 50052}
           env:
             - name: HOST
               value: "0.0.0.0"
@@ -58,6 +59,6 @@ metadata:
   namespace: qa
 spec:
   selector: {app: api}
-  ports:
-    - port: 5050
-      targetPort: 5050
+  ports:                                  # a Service with more than one port must name each
+    - {name: http, port: 5050, targetPort: http}
+    - {name: grpc, port: 50052, targetPort: grpc}

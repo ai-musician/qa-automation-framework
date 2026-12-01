@@ -1,0 +1,65 @@
+// The gRPC contract for FinPay users: the same users and transactions as the REST API, over gRPC.
+//
+// The Python code next to this file (users_pb2*.py) is generated from it, never edited by hand:
+//
+//   python -m grpc_tools.protoc -I . --python_out=. --pyi_out=. --grpc_python_out=. grpc_api/users.proto
+//
+// tests/grpc/test_contract.py fails if the generated code no longer matches this file.
+//
+// Every call needs the caller's API key in the metadata:  authorization: Bearer <api key>
+
+syntax = "proto3";
+
+package finpay.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service UserService {
+  // NOT_FOUND if there is no such user.
+  rpc GetUser(GetUserRequest) returns (User);
+
+  // INVALID_ARGUMENT if a field is invalid (the message names it), ALREADY_EXISTS if the email is taken.
+  rpc CreateUser(CreateUserRequest) returns (User);
+
+  // Server streaming: one message per transaction, oldest first.
+  // PERMISSION_DENIED for another user's transactions (admins may list anyone's), NOT_FOUND if there is no such user.
+  rpc ListTransactions(ListTransactionsRequest) returns (stream Transaction);
+}
+
+enum AccountType {
+  ACCOUNT_TYPE_UNSPECIFIED = 0;   // proto3 default: a request that forgets the field is rejected, not given a type
+  ACCOUNT_TYPE_STANDARD = 1;
+  ACCOUNT_TYPE_PREMIUM = 2;
+}
+
+message User {
+  string id = 1;
+  string name = 2;
+  string email = 3;
+  AccountType account_type = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message GetUserRequest {
+  string id = 1;
+}
+
+message CreateUserRequest {
+  string name = 1;
+  string email = 2;
+  AccountType account_type = 3;
+}
+
+message ListTransactionsRequest {
+  string user_id = 1;
+}
+
+message Transaction {
+  string id = 1;
+  string user_id = 2;
+  int64 amount_cents = 3;          // money as whole cents: 19.99 is 1999, never a float that drifts
+  string type = 4;                 // transfer, deposit or withdrawal
+  string recipient_id = 5;         // transfers only
+  string status = 6;
+  google.protobuf.Timestamp created_at = 7;
+}

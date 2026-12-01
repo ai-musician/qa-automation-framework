@@ -36,6 +36,8 @@ spec:
               value: http://api:5050      # "api" is the Service above: cluster DNS resolves it
             - name: API_BASE_URL
               value: http://api:5050
+            - name: GRPC_TARGET
+              value: api:50052            # the same Service's gRPC port
             - name: START_MOCK_SERVER
               value: "false"
           envFrom:

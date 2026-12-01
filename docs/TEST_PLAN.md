@@ -8,6 +8,7 @@ Metric definitions and goals are in [KPIs.md](KPIs.md); how to run everything is
 | In scope | Where |
 |---|---|
 | REST API: users, transactions, auth (roles, ownership), validation, error shape | `tests/api` |
+| gRPC API: status codes, auth on every RPC, server streaming, the same data as REST, the `.proto` contract | `tests/grpc` |
 | Web UI: register a user, send a transaction, error messages | `tests/ui` |
 | Database: what is stored, not only what is returned (exact amounts, cascades, unique email under a race) | `tests/db` |
 | Performance: TP99 SLOs, lost writes, LLM streaming (TTFT, time between tokens) | `tests/perf` |
@@ -23,6 +24,7 @@ VM-image and operating-system testing (planned, see the README).
 |---|---|---|
 | Auth | valid, invalid and missing key or token; user cannot reach admin routes or another user's data | 401 or 403 with the documented error code |
 | Users and transactions | create, read, update, delete, list; 76 data-driven invalid requests | documented status code, exactly the blamed fields |
+| gRPC | get, create, invalid fields, duplicate email; no or wrong key on every RPC; stream a user's transactions; read over gRPC what REST wrote and the other way round; renumbered field | documented status code; stream complete, in order, exact cents; both protocols agree; contract change caught |
 | UI | register, transfer, invalid email, negative amount | the UI matches what the API stored |
 | Database | amounts `0.1` and `999999.99`, delete cascade, rejected request stores nothing, 10 parallel sign-ups with one email | exact values, no orphans, one 201 and nine 409 |
 | Load | login, get user, create user, create transaction, read and write mix, duplicate email x20, chat streaming at 1 to 32 users | TP99 within SLO, zero errors, no lost or duplicated records |
