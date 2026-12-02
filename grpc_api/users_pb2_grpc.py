@@ -35,17 +35,17 @@ class UserServiceStub:
             channel: A grpc.Channel.
         """
         self.GetUser = channel.unary_unary(
-                '/finpay.v1.UserService/GetUser',
+                '/mockpayments.v1.UserService/GetUser',
                 request_serializer=grpc__api_dot_users__pb2.GetUserRequest.SerializeToString,
                 response_deserializer=grpc__api_dot_users__pb2.User.FromString,
                 _registered_method=True)
         self.CreateUser = channel.unary_unary(
-                '/finpay.v1.UserService/CreateUser',
+                '/mockpayments.v1.UserService/CreateUser',
                 request_serializer=grpc__api_dot_users__pb2.CreateUserRequest.SerializeToString,
                 response_deserializer=grpc__api_dot_users__pb2.User.FromString,
                 _registered_method=True)
         self.ListTransactions = channel.unary_stream(
-                '/finpay.v1.UserService/ListTransactions',
+                '/mockpayments.v1.UserService/ListTransactions',
                 request_serializer=grpc__api_dot_users__pb2.ListTransactionsRequest.SerializeToString,
                 response_deserializer=grpc__api_dot_users__pb2.Transaction.FromString,
                 _registered_method=True)
@@ -96,9 +96,9 @@ def add_UserServiceServicer_to_server(servicer, server):
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'finpay.v1.UserService', rpc_method_handlers)
+            'mockpayments.v1.UserService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('finpay.v1.UserService', rpc_method_handlers)
+    server.add_registered_method_handlers('mockpayments.v1.UserService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
@@ -119,7 +119,7 @@ class UserService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/finpay.v1.UserService/GetUser',
+            '/mockpayments.v1.UserService/GetUser',
             grpc__api_dot_users__pb2.GetUserRequest.SerializeToString,
             grpc__api_dot_users__pb2.User.FromString,
             options,
@@ -146,7 +146,7 @@ class UserService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/finpay.v1.UserService/CreateUser',
+            '/mockpayments.v1.UserService/CreateUser',
             grpc__api_dot_users__pb2.CreateUserRequest.SerializeToString,
             grpc__api_dot_users__pb2.User.FromString,
             options,
@@ -173,7 +173,7 @@ class UserService:
         return grpc.experimental.unary_stream(
             request,
             target,
-            '/finpay.v1.UserService/ListTransactions',
+            '/mockpayments.v1.UserService/ListTransactions',
             grpc__api_dot_users__pb2.ListTransactionsRequest.SerializeToString,
             grpc__api_dot_users__pb2.Transaction.FromString,
             options,

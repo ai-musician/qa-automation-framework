@@ -1,36 +1,36 @@
 {{/*
-Labels on every object: the standard Kubernetes ones, so `kubectl get all -l app.kubernetes.io/instance=finpay`
+Labels on every object: the standard Kubernetes ones, so `kubectl get all -l app.kubernetes.io/instance=mock-payments`
 finds the whole release, plus `app`, which the Services and the tests select pods by (utils/kube.py: app=inference).
 Object names stay fixed (api, inference, ...) rather than prefixed with the release name: the tests reach the
 Services as http://api:5050 and http://inference:5050, and patch the Deployment named inference. So one release per
 namespace.
 */}}
-{{- define "finpay.labels" -}}
+{{- define "mock-payments.labels" -}}
 app: {{ .app }}
 app.kubernetes.io/name: {{ .app }}
 app.kubernetes.io/instance: {{ .root.Release.Name }}
-app.kubernetes.io/part-of: finpay
+app.kubernetes.io/part-of: mock-payments
 app.kubernetes.io/managed-by: {{ .root.Release.Service }}
 helm.sh/chart: {{ .root.Chart.Name }}-{{ .root.Chart.Version }}
 {{- end }}
 
 {{/* Pod annotations: a new restartToken restarts the pods on the next helm upgrade (values.yaml). */}}
-{{- define "finpay.podAnnotations" -}}
+{{- define "mock-payments.podAnnotations" -}}
 {{- with .Values.restartToken }}
 annotations:
-  finpay/restart-token: {{ . | quote }}
+  mock-payments/restart-token: {{ . | quote }}
 {{- end }}
 {{- end }}
 
 {{/* The security settings every container here runs with: not root, no privilege escalation, a read-only disk. */}}
-{{- define "finpay.podSecurityContext" -}}
+{{- define "mock-payments.podSecurityContext" -}}
 securityContext:
   runAsNonRoot: true
   runAsUser: 10001                  # the Dockerfile's USER, as a number so that runAsNonRoot can verify it
   seccompProfile: {type: RuntimeDefault}
 {{- end }}
 
-{{- define "finpay.containerSecurityContext" -}}
+{{- define "mock-payments.containerSecurityContext" -}}
 securityContext:
   allowPrivilegeEscalation: false
   readOnlyRootFilesystem: true
@@ -42,13 +42,13 @@ A test pod (`helm test`): runs the tests image once against a Service. Called wi
 dict "root" $ "name" <name> "service" <service> "command" <list> "resources" <dict> and optionally
 "serviceAccount" <name> and "extraEnv" <list>.
 */}}
-{{- define "finpay.testPod" -}}
+{{- define "mock-payments.testPod" -}}
 apiVersion: v1
 kind: Pod
 metadata:
   name: {{ .name }}
   labels:
-    {{- include "finpay.labels" (dict "root" .root "app" .name) | nindent 4 }}
+    {{- include "mock-payments.labels" (dict "root" .root "app" .name) | nindent 4 }}
   annotations:
     helm.sh/hook: test
     # the pod stays after the run, for its logs; the next `helm test` deletes it before starting a new one

@@ -1,7 +1,7 @@
 # Default values: a local kind cluster, with the images built and loaded by scripts/k8s_test.sh.
 # Any other cluster overrides only what differs, e.g. (scripts/k8s_test.sh does this with IMAGE_REGISTRY):
 #
-#   helm upgrade --install finpay charts/finpay -n qa \
+#   helm upgrade --install mock-payments charts/mock-payments -n qa \
 #     --set images.api=<registry>/qa-api:<tag> --set images.tests=<registry>/qa-tests:<tag> \
 #     --set images.pullPolicy=IfNotPresent
 #
@@ -36,7 +36,7 @@ inference:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {cpu: "1", memory: 256Mi}
 
-# The tests, run with `helm test finpay -n qa --filter name=<tests|chaos|upgrade>`
+# The tests, run with `helm test mock-payments -n qa --filter name=<tests|chaos|upgrade>`
 tests:
   functional: true           # API + UI + gRPC tests against the api Service
   chaos: true                # stop an inference pod under load (needs inference.enabled and faultInjection)

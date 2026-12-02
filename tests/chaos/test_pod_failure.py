@@ -1,7 +1,7 @@
 """
 Chaos tests: does the inference service keep answering when one of its pods goes away?
 
-They run inside the Kubernetes cluster (the `chaos` test pod in charts/finpay, run by `helm test`), where the pod's
+They run inside the Kubernetes cluster (the `chaos` test pod in charts/mock-payments, run by `helm test`), where the pod's
 service account may list and delete the `inference` pods. Each test streams chat requests from 8 users without a
 pause, stops one of the two pods partway through, and measures what the users saw:
 

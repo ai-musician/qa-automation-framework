@@ -10,7 +10,7 @@
 #                (manual runs from the Actions tab always include it)
 #                pull request: normal load (PERF_LOAD=1), a quick check before merging
 #                merge to main: 3x the load (PERF_LOAD=3), on the code that will be deployed
-#   kubernetes   deploys the Helm chart (charts/finpay) to a throwaway Kubernetes cluster (kind) and runs its
+#   kubernetes   deploys the Helm chart (charts/mock-payments) to a throwaway Kubernetes cluster (kind) and runs its
 #                `helm test` pods: the API + UI + gRPC tests, then stopping an inference pod under load
 #                (tests/chaos), then releasing new versions under load (tests/upgrade): scripts/k8s_test.sh, the
 #                same script as on a laptop (see README: Run on Kubernetes)           ~6 min
@@ -171,7 +171,7 @@ jobs:
       - name: Show the cluster's state
         if: failure()
         run: |
-          helm --kube-context kind-qa -n qa status finpay || true
+          helm --kube-context kind-qa -n qa status mock-payments || true
           kubectl --context kind-qa -n qa get all
           kubectl --context kind-qa -n qa get events --sort-by=.lastTimestamp | tail -30
 

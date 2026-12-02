@@ -83,7 +83,7 @@ kubectl --context kind-qa -n qa get events --sort-by=.lastTimestamp
 ceiling that triggers OOMKilled. Setting them equal gives the pod the Guaranteed QoS class, which is evicted
 last under node pressure.
 
-**In this project.** The Helm chart (`charts/finpay/values.yaml`, `api.resources`) gives the API container a memory request of 128Mi and a limit of 256Mi
+**In this project.** The Helm chart (`charts/mock-payments/values.yaml`, `api.resources`) gives the API container a memory request of 128Mi and a limit of 256Mi
 (CPU: 100m requested, 1 core limit). An API that grew past 256Mi would show as OOMKilled restarts in the
 Kubernetes CI job.
 

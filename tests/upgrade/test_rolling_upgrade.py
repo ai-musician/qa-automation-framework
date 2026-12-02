@@ -2,7 +2,7 @@
 Rolling-upgrade tests: can a new version of the inference service be released while users are streaming replies,
 and what happens when the new version is broken?
 
-They run inside the Kubernetes cluster (the `upgrade` test pod in charts/finpay, run by `helm test`), where the pod's
+They run inside the Kubernetes cluster (the `upgrade` test pod in charts/mock-payments, run by `helm test`), where the pod's
 service account may change the `inference` Deployment. Each test keeps 8 users streaming without a pause and reads
 which version answered each reply from the X-App-Version header:
 

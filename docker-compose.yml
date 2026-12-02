@@ -10,14 +10,14 @@
 #   docker compose run --rm --build tests                  # API + UI + DB tests, in parallel (pytest -n auto)
 #   docker compose run --rm --build tests pytest -m perf   # performance tests (PERF_LOAD=3 docker compose run ... for 3x)
 #   docker compose up --build api                          # just the API (and its database), at http://localhost:5050
-#   docker compose exec db psql -U qa finpay               # look inside the database while it runs
+#   docker compose exec db psql -U qa mock_payments        # look inside the database while it runs
 #   docker compose down                                    # stop and remove the containers, and the database's data
 #
 # --build: the code is copied into the images, so rebuild after a change (only changed layers are rebuilt).
 #
 # Reports are written to ./reports on this machine.
 
-x-database-url: &database-url postgresql://qa:qa-local-only@db:5432/finpay   # local throwaway database, not a secret
+x-database-url: &database-url postgresql://qa:qa-local-only@db:5432/mock_payments   # local throwaway database, not a secret
 
 services:
   db:
@@ -25,13 +25,13 @@ services:
     environment:                       # the official image creates this user and database on first start
       POSTGRES_USER: qa
       POSTGRES_PASSWORD: qa-local-only
-      POSTGRES_DB: finpay
+      POSTGRES_DB: mock_payments
     # The data lives in memory: every `docker compose down` gives the next run an empty database, and it's faster than
     # disk. To keep the data instead, use a named volume: `volumes: [db-data:/var/lib/postgresql/data]`.
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U qa -d finpay"]
+      test: ["CMD-SHELL", "pg_isready -U qa -d mock_payments"]
       interval: 2s
       timeout: 2s
       retries: 15

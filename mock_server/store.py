@@ -1,8 +1,8 @@
 """
 Where the API keeps its users and transactions: Postgres when DATABASE_URL is set, otherwise Python dicts.
 
-    DATABASE_URL=postgresql://qa:...@db:5432/finpay    Postgres (docker-compose.yml starts one, in its own container)
-    not set                                             in memory: a plain `pytest`, Kubernetes and the AWS QA environment
+    DATABASE_URL=postgresql://qa:...@db:5432/mock_payments  Postgres (docker-compose.yml starts it in a container)
+    not set                                                  in memory: a plain `pytest`, Kubernetes, the AWS QA runs
 
 Both stores have the same methods and return the same dicts, so mock_server/app.py doesn't know which one it has.
 """
