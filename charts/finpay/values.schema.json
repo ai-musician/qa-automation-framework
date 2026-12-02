@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "finpay chart values",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["images", "apiKeysSecret", "api", "inference", "tests"],
+  "definitions": {
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requests": {"type": "object"},
+        "limits": {"type": "object"}
+      }
+    }
+  },
+  "properties": {
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["api", "tests", "pullPolicy"],
+      "properties": {
+        "api": {"type": "string", "minLength": 1},
+        "tests": {"type": "string", "minLength": 1},
+        "pullPolicy": {"enum": ["Never", "IfNotPresent", "Always"]}
+      }
+    },
+    "apiKeysSecret": {"type": "string", "minLength": 1},
+    "restartToken": {"type": ["string", "integer"]},
+    "api": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "replicas": {"type": "integer", "minimum": 1, "maximum": 1,
+                     "description": "one: the mock keeps its data in memory, so more replicas would disagree"},
+        "resources": {"$ref": "#/definitions/resources"}
+      }
+    },
+    "inference": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "replicas": {"type": "integer", "minimum": 1},
+        "appVersion": {"type": "string"},
+        "faultInjection": {"type": "boolean"},
+        "resources": {"$ref": "#/definitions/resources"}
+      }
+    },
+    "tests": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "functional": {"type": "boolean"},
+        "chaos": {"type": "boolean"},
+        "upgrade": {"type": "boolean"}
+      }
+    }
+  }
+}

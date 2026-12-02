@@ -74,7 +74,7 @@ def test_chat_with_unknown_bearer_returns_401(client):
 
 @pytest.mark.negative
 def test_crash_endpoint_does_not_exist_without_fault_injection(client):
-    """POST /debug/crash, for the chaos tests, only exists where FAULT_INJECTION=on (k8s/inference.yaml)."""
+    """POST /debug/crash, for the chaos tests, only exists where FAULT_INJECTION=on (the chart's inference Deployment)."""
     res = client.post("/debug/crash", headers={"Authorization": f"Bearer {config.env.admin_api_key}"})
     assert_status(res, 404)
 

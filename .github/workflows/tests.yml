@@ -10,10 +10,10 @@
 #                (manual runs from the Actions tab always include it)
 #                pull request: normal load (PERF_LOAD=1), a quick check before merging
 #                merge to main: 3x the load (PERF_LOAD=3), on the code that will be deployed
-#   kubernetes   deploys the API to a throwaway Kubernetes cluster (kind) and runs the API + UI tests there as a
-#                Job, then stops an inference pod under load (tests/chaos) and releases new versions under load
-#                (tests/upgrade): scripts/k8s_test.sh, the same script as on a laptop (see README: Run on
-#                Kubernetes)                                                          ~6 min
+#   kubernetes   deploys the Helm chart (charts/finpay) to a throwaway Kubernetes cluster (kind) and runs its
+#                `helm test` pods: the API + UI + gRPC tests, then stopping an inference pod under load
+#                (tests/chaos), then releasing new versions under load (tests/upgrade): scripts/k8s_test.sh, the
+#                same script as on a laptop (see README: Run on Kubernetes)           ~6 min
 #   kpi          QA KPIs from the two jobs' reports (utils/kpi.py), always runs; reports, never fails the build
 #   aws-qa       merges to main (and manual runs): creates a QA environment on AWS from infra/qa-env.yml, runs the
 #                API + UI tests against it, deletes it, and checks nothing was left (see README: AWS QA environment)
@@ -142,7 +142,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # kind from its release, pinned and checksum-verified; scripts/k8s_test.sh creates the cluster
+      # kind and Helm from their releases, pinned and checksum-verified; scripts/k8s_test.sh creates the cluster
       # (kubectl and Docker are already on GitHub's Ubuntu runners)
       - name: Install kind
         env:
@@ -154,12 +154,24 @@ jobs:
           sudo install -m 0755 kind /usr/local/bin/kind
           kind version
 
-      - name: Deploy the API and run the tests as a Job
+      - name: Install Helm
+        env:
+          HELM_VERSION: v4.3.2
+          HELM_SHA256: d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
+        run: |
+          curl -fsSLo helm.tgz "https://get.helm.sh/helm-$HELM_VERSION-linux-amd64.tar.gz"
+          echo "$HELM_SHA256  helm.tgz" | sha256sum -c -
+          tar xzf helm.tgz linux-amd64/helm
+          sudo install -m 0755 linux-amd64/helm /usr/local/bin/helm
+          helm version
+
+      - name: Deploy the chart and run its tests (helm test)
         run: scripts/k8s_test.sh
 
       - name: Show the cluster's state
         if: failure()
         run: |
+          helm --kube-context kind-qa -n qa status finpay || true
           kubectl --context kind-qa -n qa get all
           kubectl --context kind-qa -n qa get events --sort-by=.lastTimestamp | tail -30
 

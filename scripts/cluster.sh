@@ -10,7 +10,7 @@
 #   scripts/cluster.sh <kind|eks|gke|aks> test      # build and push the images, deploy, run the tests
 #   scripts/cluster.sh <kind|eks|gke|aks> destroy   # delete everything create made
 #
-# Needs Docker, kubectl, and: kind | terraform + aws | terraform + gcloud (+ gke-gcloud-auth-plugin) | terraform + az,
+# Needs Docker, kubectl, Helm, and: kind | terraform + aws | terraform + gcloud (+ gke-gcloud-auth-plugin) | terraform + az,
 # logged in to that cloud. Settings, all optional:
 #   CLUSTER_NAME          default qa (kind) or qa-test (clouds)
 #   TF_VAR_admin_cidrs    who may reach the cluster's API, default your current public IP: '["203.0.113.7/32"]'
@@ -37,10 +37,10 @@ fi
 
 need() { for c in "$@"; do command -v "$c" >/dev/null || { echo "missing: $c" >&2; exit 1; }; done; }
 case $provider in
-  kind) need docker kubectl kind ;;
-  eks)  need docker kubectl terraform aws ;;
-  gke)  need docker kubectl terraform gcloud gke-gcloud-auth-plugin ;;
-  aks)  need docker kubectl terraform az ;;
+  kind) need docker kubectl helm kind ;;
+  eks)  need docker kubectl helm terraform aws ;;
+  gke)  need docker kubectl helm terraform gcloud gke-gcloud-auth-plugin ;;
+  aks)  need docker kubectl helm terraform az ;;
 esac
 
 # --- kind: the local cluster scripts/k8s_test.sh already knows

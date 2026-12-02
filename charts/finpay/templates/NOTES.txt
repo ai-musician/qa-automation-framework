@@ -1,0 +1,13 @@
+FinPay is deployed in namespace {{ .Release.Namespace }}:
+  REST  http://api:5050      gRPC  api:50052{{ if .Values.inference.enabled }}      inference  http://inference:5050{{ end }}
+
+Run the tests (each is a pod; its output: kubectl -n {{ .Release.Namespace }} logs <name>):
+{{- if .Values.tests.functional }}
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }} --filter name=tests      # API + UI + gRPC
+{{- end }}
+{{- if and .Values.tests.chaos .Values.inference.enabled }}
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }} --filter name=chaos      # stop an inference pod under load
+{{- end }}
+{{- if and .Values.tests.upgrade .Values.inference.enabled }}
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }} --filter name=upgrade    # release new versions under load
+{{- end }}

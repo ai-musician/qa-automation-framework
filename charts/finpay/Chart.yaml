@@ -1,0 +1,8 @@
+apiVersion: v2
+name: finpay
+description: >-
+  The FinPay mock API (REST + gRPC) and mock inference service, with this repository's tests as `helm test` hooks:
+  API + UI + gRPC tests, chaos tests and rolling-upgrade tests.
+type: application
+version: 0.1.0          # the chart's own version: bump it when a template or a default value changes
+appVersion: "1.0.0"     # the inference service's APP_VERSION (its X-App-Version header), unless values override it
