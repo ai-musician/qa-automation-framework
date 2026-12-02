@@ -1,0 +1,12 @@
+{{- if .Values.tests.functional }}
+# The API + UI + gRPC tests, run by `helm test finpay --filter name=tests` against the api Service. The pod succeeds
+# only if every test passes. `helm upgrade --install --wait` has already waited for the API to be ready.
+{{- include "finpay.testPod" (dict
+      "root" $ "name" "tests" "service" "api" "deadline" 900
+      "extraEnv" (list (dict "name" "GRPC_TARGET" "value" "api:50052"))
+      "resources" (dict "requests" (dict "cpu" "1" "memory" "1Gi") "limits" (dict "memory" "3Gi"))
+      "volumeMounts" (list (dict "name" "dshm" "mountPath" "/dev/shm"))
+      "volumes" (list (dict "name" "dshm" "emptyDir" (dict "medium" "Memory" "sizeLimit" "1Gi")))
+    ) | nindent 0 }}
+{{- /* dshm: Chromium needs more shared memory than a pod's default 64 MB */}}
+{{- end }}

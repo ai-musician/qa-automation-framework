@@ -413,7 +413,7 @@ def add_version(response):
 
 
 # ---------- fault injection, for the chaos tests ----------
-# Only exists when FAULT_INJECTION=on, which only the chaos tests' inference Deployment sets (k8s/inference.yaml).
+# Only exists when FAULT_INJECTION=on, which only the chaos tests' inference Deployment sets (charts/finpay).
 if os.getenv("FAULT_INJECTION") == "on":
     @app.post("/debug/crash")
     @inference_auth

@@ -1,0 +1,77 @@
+{{- if .Values.inference.enabled }}
+# The mock inference service: the same api image, as replicas behind the Service `inference`, so one can be stopped
+# while another keeps answering (tests/chaos). Inference requests authenticate with the API key itself (OpenAI-style),
+# so the pods share no login sessions and any replica can serve any request.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inference
+  labels:
+    {{- include "finpay.labels" (dict "root" $ "app" "inference") | nindent 4 }}
+spec:
+  replicas: {{ .Values.inference.replicas }}
+  # Rolling updates (tests/upgrade): start one new pod, and stop an old one only when the new one is ready, so the
+  # replicas always answer. A release that makes no progress for 30 s is reported as failed; the old pods stay.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  progressDeadlineSeconds: 30
+  selector:
+    matchLabels: {app: inference}
+  template:
+    metadata:
+      labels:
+        {{- include "finpay.labels" (dict "root" $ "app" "inference") | nindent 8 }}
+      {{- include "finpay.podAnnotations" . | nindent 6 }}
+    spec:
+      # Graceful shutdown: when a pod is deleted, Kubernetes stops sending it new requests while preStop pauses for
+      # 5 s, so the replies it's still streaming can finish; then SIGTERM stops the server.
+      terminationGracePeriodSeconds: 20
+      {{- include "finpay.podSecurityContext" . | nindent 6 }}
+      containers:
+        - name: inference
+          image: {{ .Values.images.api }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          ports:
+            - {name: http, containerPort: 5050}
+          env:
+            - name: HOST
+              value: "0.0.0.0"
+            - name: PORT
+              value: "5050"
+            - name: GRPC_PORT             # inference serves only REST
+              value: ""
+            - name: APP_VERSION           # the version this Deployment runs: the X-App-Version header on each reply
+              value: {{ .Values.inference.appVersion | default .Chart.AppVersion | quote }}
+            {{- if .Values.inference.faultInjection }}
+            - name: FAULT_INJECTION       # adds POST /debug/crash (admin only), so the chaos tests can crash a pod
+              value: "on"
+            {{- end }}
+          envFrom:
+            - secretRef: {name: {{ .Values.apiKeysSecret }}}
+          lifecycle:
+            preStop:
+              exec: {command: [sleep, "5"]}
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 1
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.inference.resources | nindent 12 }}
+          {{- include "finpay.containerSecurityContext" . | nindent 10 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inference
+  labels:
+    {{- include "finpay.labels" (dict "root" $ "app" "inference") | nindent 4 }}
+spec:
+  selector: {app: inference}
+  ports:
+    - {name: http, port: 5050, targetPort: http}
+{{- end }}

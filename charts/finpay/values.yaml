@@ -1,0 +1,43 @@
+# Default values: a local kind cluster, with the images built and loaded by scripts/k8s_test.sh.
+# Any other cluster overrides only what differs, e.g. (scripts/k8s_test.sh does this with IMAGE_REGISTRY):
+#
+#   helm upgrade --install finpay charts/finpay -n qa \
+#     --set images.api=<registry>/qa-api:<tag> --set images.tests=<registry>/qa-tests:<tag> \
+#     --set images.pullPolicy=IfNotPresent
+#
+# values.schema.json checks every value: a typo or a wrong type fails `helm lint` and `helm install` at once.
+
+images:
+  api: qa-api:local          # the mock API, also used for the inference service (Dockerfile, target api)
+  tests: qa-tests:local      # pytest + Playwright (Dockerfile, target tests)
+  pullPolicy: Never          # kind: the images are loaded into the cluster, never pulled. A registry: IfNotPresent
+
+# The API keys come from a Secret created outside the chart (scripts/k8s_test.sh makes new keys every run). They are
+# never chart values: Helm stores a release's values in the cluster, and they show in `helm get values`.
+apiKeysSecret: api-keys
+
+# Set to a new value (e.g. the time) to restart every pod on `helm upgrade`. On kind the image tag stays
+# qa-api:local, so without this a rebuilt image would not be picked up.
+restartToken: ""
+
+api:
+  # One replica: the mock keeps its users and transactions in memory, so a second pod would hold different data.
+  replicas: 1
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: "1", memory: 256Mi}
+
+inference:
+  enabled: true
+  replicas: 2                # two, so the chaos tests can stop one while the other answers
+  appVersion: ""             # empty: the chart's appVersion
+  faultInjection: true       # adds POST /debug/crash (admin only), for the chaos tests. Never on in production
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: "1", memory: 256Mi}
+
+# The tests, run with `helm test finpay -n qa --filter name=<tests|chaos|upgrade>`
+tests:
+  functional: true           # API + UI + gRPC tests against the api Service
+  chaos: true                # stop an inference pod under load (needs inference.enabled and faultInjection)
+  upgrade: true              # release new versions of the inference Deployment under load (needs inference.enabled)

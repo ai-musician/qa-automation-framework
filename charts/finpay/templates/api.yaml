@@ -1,0 +1,56 @@
+# The mock fintech API behind a Service named `api`: REST at http://api:5050 and gRPC at api:50052, exactly as in
+# Docker Compose. The API keys come from the Secret named in values (apiKeysSecret), created outside the chart.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  labels:
+    {{- include "finpay.labels" (dict "root" $ "app" "api") | nindent 4 }}
+spec:
+  replicas: {{ .Values.api.replicas }}
+  selector:
+    matchLabels: {app: api}
+  template:
+    metadata:
+      labels:
+        {{- include "finpay.labels" (dict "root" $ "app" "api") | nindent 8 }}
+      {{- include "finpay.podAnnotations" . | nindent 6 }}
+    spec:
+      {{- include "finpay.podSecurityContext" . | nindent 6 }}
+      containers:
+        - name: api
+          image: {{ .Values.images.api }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          ports:
+            - {name: http, containerPort: 5050}
+            - {name: grpc, containerPort: 50052}
+          env:
+            - name: HOST
+              value: "0.0.0.0"
+            - name: PORT
+              value: "5050"
+          envFrom:
+            - secretRef: {name: {{ .Values.apiKeysSecret }}}   # API_KEY, ADMIN_API_KEY
+          readinessProbe:                 # no traffic until the API answers
+            httpGet: {path: /, port: http}
+            periodSeconds: 2
+            failureThreshold: 15
+          livenessProbe:                  # restarted if it stops answering
+            httpGet: {path: /, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+          {{- include "finpay.containerSecurityContext" . | nindent 10 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  labels:
+    {{- include "finpay.labels" (dict "root" $ "app" "api") | nindent 4 }}
+spec:
+  selector: {app: api}
+  ports:                                  # a Service with more than one port must name each
+    - {name: http, port: 5050, targetPort: http}
+    - {name: grpc, port: 50052, targetPort: grpc}

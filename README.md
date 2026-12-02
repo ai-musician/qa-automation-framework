@@ -6,7 +6,7 @@ A test automation framework for a fintech API and web UI, with a mock LLM infere
 reliability testing. Tests go through the **REST API**, **gRPC**, the **web UI**, the **database**, and the system **under load
 and failure** on Kubernetes.
 
-- **Stack:** Python 3.12 · pytest · Playwright · gRPC/protobuf · Docker · Postgres · Kubernetes (kind) · GitHub Actions · AWS CloudFormation · Allure
+- **Stack:** Python 3.12 · pytest · Playwright · gRPC/protobuf · Docker · Postgres · Kubernetes (kind) · Helm · GitHub Actions · AWS CloudFormation · Allure
 - **Results:** 13 API defects found, each with a guarding test · chaos test: **0 failed replies** on graceful pod shutdown ·
   rolling upgrades (good and broken version) under load: **0 failed replies** · load tests gated on TP99 SLOs
 - **Release gate:** CI is the pre-release regression gate. Every pull request and merge runs the full suite on Docker and
@@ -37,7 +37,7 @@ repo's docs and the runbook. It comes with an evaluation harness that grades its
 | **Beyond the response** | [Database tests](#the-database-postgres-in-docker) that read the tables: money stored exactly, no orphans, a unique-email race |
 | **Performance engineering** | [Load tests with TP99 SLOs](#performance-testing), lost-write checks, and [LLM streaming metrics](#inference-performance) (TTFT, time between tokens) |
 | **Resilience** | [Chaos tests](#chaos-testing-losing-an-inference-pod-under-load) and [zero-downtime upgrade tests](#rolling-upgrades-releasing-under-load) on Kubernetes |
-| **CI/CD and infrastructure** | [GitHub Actions](#cicd-github-actions) with Docker, a throwaway [AWS environment](#aws-qa-environment) created and deleted per run, OIDC instead of stored keys |
+| **CI/CD and infrastructure** | A [Helm chart](#run-on-kubernetes) with its tests as `helm test` pods and a values schema; [GitHub Actions](#cicd-github-actions) with Docker, a throwaway [AWS environment](#aws-qa-environment) created and deleted per run, OIDC instead of stored keys |
 | **Quality metrics** | A [KPI dashboard](#qa-kpis) measured from the runs, not typed in |
 | **Security habits** | Credentials masked in every log and report, and CI refuses to publish a report that contains one |
 
@@ -134,34 +134,64 @@ docker compose run --rm --build --no-deps \
 
 ### Run on Kubernetes
 
-The same two images, deployed to a local Kubernetes cluster ([kind](https://kind.sigs.k8s.io/): Kubernetes in
-Docker). CI runs this on every pull request and merge (job "Tests on Kubernetes"), including the
+The same two images, deployed with a **Helm chart** ([`charts/finpay`](charts/finpay)) to a local Kubernetes cluster
+([kind](https://kind.sigs.k8s.io/): Kubernetes in Docker). The tests are part of the chart, as `helm test` pods. CI
+runs this on every pull request and merge (job "Tests on Kubernetes"), including the
 [chaos tests](#chaos-testing-losing-an-inference-pod-under-load) and the
 [rolling-upgrade tests](#rolling-upgrades-releasing-under-load).
 
 ```bash
-brew install kind kubectl          # once; also needs Docker running
-scripts/k8s_test.sh                # cluster, images, Secret, API, tests, chaos, upgrades: non-zero if any test fails
+brew install kind kubectl helm     # once; also needs Docker running
+scripts/k8s_test.sh                # cluster, images, Secret, chart, tests, chaos, upgrades: non-zero if any test fails
 kind delete cluster --name qa      # remove the cluster
 ```
 
-| File | What it defines |
+What the script does, by hand:
+
+```bash
+helm lint --strict charts/finpay                                   # templates and values (values.schema.json)
+helm upgrade --install finpay charts/finpay -n qa --wait --force-conflicts   # deploy, or update what changed
+helm test finpay -n qa --filter name=tests                        # API + UI + gRPC tests, as a pod
+helm test finpay -n qa --filter name=chaos                        # stop an inference pod under load
+helm test finpay -n qa --filter name=upgrade                      # release new versions under load
+kubectl -n qa logs tests                                          # a test pod's output (kept until the next run)
+```
+
+| File in `charts/finpay` | What it defines |
 |---|---|
-| `k8s/api.yaml` | **Deployment** `api`: readiness and liveness probes, CPU/memory requests and limits, runs as non-root with a read-only filesystem. **Service** `api`: the tests reach it at `http://api:5050`, as in Docker Compose |
-| `k8s/tests-job.yaml` | **Job** `tests`: an init container waits until the API answers, then `pytest -n auto` runs once (`backoffLimit: 0`: a failed run is a result, not something to retry); `/dev/shm` enlarged for Chromium |
-| `k8s/inference.yaml` | **Deployment** `inference`: the same image as **two replicas**, with graceful shutdown (`preStop` pause, then `SIGTERM`) and `FAULT_INJECTION=on` for the chaos tests. **Service** `inference` |
-| `k8s/chaos-job.yaml` | **Job** `chaos`: runs `tests/chaos`, with a **ServiceAccount**, **Role** and **RoleBinding** that allow listing and deleting pods, and only in this namespace |
-| `k8s/upgrade-job.yaml` | **Job** `upgrade`: runs `tests/upgrade`, with its own **ServiceAccount**, **Role** and **RoleBinding** that allow changing the `inference` Deployment, and no others |
-| `scripts/k8s_test.sh` | creates the cluster, builds and loads the images, stores new API keys in the **Secret** `api-keys` (read by the API, the inference pods and the tests), deploys, runs the Jobs, prints their output |
+| `values.yaml` | What changes per cluster: the images and pull policy (kind loads them; a cloud pulls from a registry), replicas, resources, which tests exist. `values.schema.json` rejects a typo or a wrong type before anything is deployed |
+| `templates/api.yaml` | **Deployment** `api`: readiness and liveness probes, CPU/memory requests and limits, runs as non-root with a read-only filesystem. **Service** `api` with two named ports: `http://api:5050` and gRPC at `api:50052`, as in Docker Compose |
+| `templates/inference.yaml` | **Deployment** `inference`: the same image as **two replicas**, with graceful shutdown (`preStop` pause, then `SIGTERM`) and `FAULT_INJECTION=on` for the chaos tests. **Service** `inference` |
+| `templates/tests/functional.yaml` | **Pod** `tests` (`helm test`): `pytest -n auto` runs once (`restartPolicy: Never`: a failed run is a result, not something to retry); `/dev/shm` enlarged for Chromium |
+| `templates/tests/chaos.yaml` | **Pod** `chaos`: runs `tests/chaos`, with a **ServiceAccount**, **Role** and **RoleBinding** that allow listing and deleting pods, and only in this namespace |
+| `templates/tests/upgrade.yaml` | **Pod** `upgrade`: runs `tests/upgrade`, with its own **ServiceAccount**, **Role** and **RoleBinding** that allow changing the `inference` Deployment, and no others |
+| `templates/_helpers.tpl` | Shared pieces: the standard labels, the security settings, and the test-pod template the three tests use |
+
+`scripts/k8s_test.sh` creates the cluster, builds and loads the images, stores new API keys in the **Secret**
+`api-keys`, installs the chart, runs the three `helm test` pods one after the other, and streams their output. On a
+cloud cluster it sets the registry images with `--set` instead of editing YAML.
+
+**Why these choices:**
+- **The API keys aren't chart values.** Helm keeps a release's values in the cluster, where `helm get values`
+  shows them. The script creates the Secret, and the chart only names it.
+- **The tests are `helm test` hooks.** They run only when asked, not on every install, and stay after the run for
+  their logs. They're Pods rather than Jobs because `helm test --logs` collects logs from Pods.
+- **Object names are fixed** (`api`, `inference`), not prefixed with the release name. The tests reach the Services
+  by those names, so it's one release per namespace.
+- **`--force-conflicts`:** the upgrade tests change the `inference` Deployment themselves. On the next run, the chart
+  takes those fields back instead of failing on a server-side apply conflict.
+- **`restartToken`:** on kind the image tag is always `qa-api:local`, so the script sets a new token each run to
+  restart the pods with the rebuilt image.
 
 One API replica: the mock keeps its data in memory, so a second pod would hold different users. A real service
-would scale out behind a shared database.
+would scale out behind a shared database. The schema enforces it (`api.replicas` must be 1).
 
 Looking around while it runs:
 
 ```bash
-kubectl --context kind-qa -n qa get pods                   # the API pod and the tests pod
-kubectl --context kind-qa -n qa logs -f job/tests          # the test output, live
+helm --kube-context kind-qa -n qa list                     # the release, its revision and status
+kubectl --context kind-qa -n qa get pods                   # the API, inference and test pods
+kubectl --context kind-qa -n qa logs -f tests              # the test output, live
 kubectl --context kind-qa -n qa describe deployment api    # probes, limits, events
 kubectl --context kind-qa -n qa port-forward svc/api 5050  # the API at http://localhost:5050
 ```
@@ -270,7 +300,8 @@ so it can run in CI as it is.
 
 On a cloud, `test` builds the two images for `linux/amd64` (the nodes' CPU, even on an Apple-silicon laptop), pushes
 them with a new tag for each run, and runs `scripts/k8s_test.sh` with `KUBE_CONTEXT` and `IMAGE_REGISTRY` set, so the
-manifests pull those images instead of the local ones. The rest of the script is the same as on kind.
+chart is installed with those images (`--set images.api=...`, `images.pullPolicy=IfNotPresent`) instead of the local
+ones. The rest of the script is the same as on kind.
 
 **Safety.** Each cluster's Kubernetes API accepts only your current public IP (`TF_VAR_admin_cidrs` to change it). The
 kubeconfig goes to `.clusters/<cloud>.kubeconfig` and never into `~/.kube/config`, and every resource is tagged
@@ -329,6 +360,8 @@ data/
   *.json              Seed data for the scripts
 scripts/              Load seed data into a running server by hand; k8s_test.sh (tests on a cluster);
                       cluster.sh (create / test / destroy a cluster on kind, EKS, GKE or AKS)
+charts/
+  finpay/             Helm chart: the API, the inference service, and the tests as `helm test` pods
 allure/
   plugin/             Allure plugin: this project's logo and styles, and a clear empty state for Categories
 infra/

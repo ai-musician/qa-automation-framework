@@ -2,11 +2,12 @@
 Rolling-upgrade tests: can a new version of the inference service be released while users are streaming replies,
 and what happens when the new version is broken?
 
-They run inside the Kubernetes cluster (k8s/upgrade-job.yaml, started by scripts/k8s_test.sh), where the Job's service
-account may change the `inference` Deployment. Each test keeps 8 users streaming without a pause and reads which
-version answered each reply from the X-App-Version header:
+They run inside the Kubernetes cluster (the `upgrade` test pod in charts/finpay, run by `helm test`), where the pod's
+service account may change the `inference` Deployment. Each test keeps 8 users streaming without a pause and reads
+which version answered each reply from the X-App-Version header:
 
-  good version    a new APP_VERSION rolls out one pod at a time (k8s/inference.yaml: maxSurge 1, maxUnavailable 0).
+  good version    a new APP_VERSION rolls out one pod at a time (the chart's inference Deployment: maxSurge 1,
+                  maxUnavailable 0).
                   Not a single reply may fail, both versions answer for a while (a real upgrade must survive that
                   overlap), and once the rollout is done only the new version answers.
   broken version  the new pods crash when they start, so they never become ready. The rollout must stall and report
@@ -128,7 +129,7 @@ def kube():
 @pytest.fixture
 def deployment_restored(kube):
     """Each test starts from a healthy rollout, and leaves the Deployment as it found it, even if the test fails:
-    otherwise the next `kubectl apply` keeps a broken `command`, which k8s/inference.yaml doesn't mention."""
+    otherwise a broken `command` would stay until the next `helm upgrade`, since the chart never sets it."""
     wait_for(lambda: settled(kube), MAX_ROLLOUT_S, "the Deployment isn't healthy")
     template = kube.deployment(DEPLOYMENT)["spec"]["template"]
     yield
@@ -137,7 +138,7 @@ def deployment_restored(kube):
 
 def test_new_version_rolls_out_without_a_failed_reply(kube, deployment_restored, capsys):
     old_version = version_of(kube.deployment(DEPLOYMENT))
-    assert old_version != NEW_VERSION, "already on the new version: kubectl apply -f k8s/inference.yaml"
+    assert old_version != NEW_VERSION, "already on the new version: helm upgrade the chart again"
 
     started = time.monotonic()
     with chat_load() as replies:
