@@ -1,7 +1,7 @@
 import pytest
 
 from conftest import Client
-from tests.ui.pages import FinPayPage
+from tests.ui.pages import MockPaymentsPage
 from playwright.sync_api import Page, expect
 
 from utils.factories import make_user
@@ -11,7 +11,7 @@ pytestmark = pytest.mark.ui
 
 def test_register_user(page: Page, user_api: Client):
     user = make_user()
-    app = FinPayPage(page)
+    app = MockPaymentsPage(page)
     app.open_and_sign_in()
     app.register(user)
 
@@ -24,7 +24,7 @@ def test_register_user(page: Page, user_api: Client):
 
 @pytest.mark.negative
 def test_register_user_with_invalid_email(page: Page):
-    app = FinPayPage(page)
+    app = MockPaymentsPage(page)
     app.open_and_sign_in()
     app.register(make_user(email="invalid_email"))
     expect(page.get_by_test_id("register-result")).to_contain_text("email must be a valid email address")

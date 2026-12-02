@@ -1,5 +1,5 @@
 {{- if and .Values.tests.upgrade .Values.inference.enabled }}
-# The rolling-upgrade tests (tests/upgrade), run by `helm test finpay --filter name=upgrade`: they release new versions
+# The rolling-upgrade tests (tests/upgrade), run by `helm test mock-payments --filter name=upgrade`: they release new versions
 # of the inference Deployment while it serves chat requests. To do that, the test pod's service account may read and
 # change that one Deployment, list the ReplicaSets it rolls back to and list its pods, and only in this namespace.
 # It can't delete anything.
@@ -8,14 +8,14 @@ kind: ServiceAccount
 metadata:
   name: upgrade
   labels:
-    {{- include "finpay.labels" (dict "root" $ "app" "upgrade") | nindent 4 }}
+    {{- include "mock-payments.labels" (dict "root" $ "app" "upgrade") | nindent 4 }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: upgrade
   labels:
-    {{- include "finpay.labels" (dict "root" $ "app" "upgrade") | nindent 4 }}
+    {{- include "mock-payments.labels" (dict "root" $ "app" "upgrade") | nindent 4 }}
 rules:
   - apiGroups: [apps]
     resources: [deployments]
@@ -33,7 +33,7 @@ kind: RoleBinding
 metadata:
   name: upgrade
   labels:
-    {{- include "finpay.labels" (dict "root" $ "app" "upgrade") | nindent 4 }}
+    {{- include "mock-payments.labels" (dict "root" $ "app" "upgrade") | nindent 4 }}
 subjects:
   - kind: ServiceAccount
     name: upgrade
@@ -43,7 +43,7 @@ roleRef:
   kind: Role
   name: upgrade
 ---
-{{- include "finpay.testPod" (dict
+{{- include "mock-payments.testPod" (dict
       "root" $ "name" "upgrade" "service" "inference" "deadline" 600 "serviceAccount" "upgrade"
       "command" (list "pytest" "-m" "upgrade" "tests/upgrade" "-p" "no:cacheprovider")
       "resources" (dict "requests" (dict "cpu" "500m" "memory" "512Mi") "limits" (dict "memory" "1Gi"))

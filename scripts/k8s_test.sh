@@ -12,7 +12,7 @@
 # them to the registry with a new tag, and deploys the chart with those images instead of the local ones.
 #
 # Steps: create the cluster (if missing), build the two images from the Dockerfile and load them into it, store
-# new API keys in a Secret, and deploy the Helm chart (charts/finpay): the API and the inference service (two
+# new API keys in a Secret, and deploy the Helm chart (charts/mock-payments): the API and the inference service (two
 # replicas). Then `helm test` runs three test pods one after the other: the API + UI + gRPC tests; the chaos tests,
 # which stop an inference pod under load; and the rolling-upgrade tests, which release a new version and a broken one
 # under load. Streams each pod's output and exits non-zero if any fails.
@@ -60,22 +60,22 @@ if k -n qa get deployment api >/dev/null 2>&1 &&
     --ignore-not-found
 fi
 
-echo "--- deploying the chart (charts/finpay)"
+echo "--- deploying the chart (charts/mock-payments)"
 values=(--set restartToken="$(date +%s)")            # new pods every run: a rebuilt image and new keys are picked up
 if [ -n "$REGISTRY" ]; then                          # the pushed images, pulled by the nodes
   values+=(--set images.api="$API_IMAGE" --set images.tests="$TESTS_IMAGE" --set images.pullPolicy=IfNotPresent)
 fi
-helm lint --strict charts/finpay "${values[@]}"
+helm lint --strict charts/mock-payments "${values[@]}"
 # --wait: until the API and inference pods are ready. --force-conflicts: the upgrade tests change the inference
 # Deployment themselves, so on a second run the chart takes those fields back instead of failing on the conflict.
-h upgrade --install finpay charts/finpay --namespace qa "${values[@]}" --wait --timeout 5m --force-conflicts
+h upgrade --install mock-payments charts/mock-payments --namespace qa "${values[@]}" --wait --timeout 5m --force-conflicts
 
 # run_test NAME: runs that test pod with `helm test`, streams its output, and returns 0 if it passed
 run_test() {
   local name=$1 status=0 out
   out=$(mktemp)
   k -n qa delete pod "$name" --ignore-not-found --wait=true >/dev/null   # the last run's pod, kept for its logs
-  h test finpay --namespace qa --filter "name=$name" --timeout 15m >"$out" 2>&1 &
+  h test mock-payments --namespace qa --filter "name=$name" --timeout 15m >"$out" 2>&1 &
   local helm_pid=$!
   for _ in $(seq 1 150); do                          # wait for the new pod to start, then stream its output
     case "$(k -n qa get pod "$name" -o jsonpath='{.status.phase}' 2>/dev/null || true)" in

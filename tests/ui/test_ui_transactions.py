@@ -1,6 +1,6 @@
 import pytest
 
-from tests.ui.pages import FinPayPage
+from tests.ui.pages import MockPaymentsPage
 from playwright.sync_api import Page, expect
 from utils.factories import make_transaction
 
@@ -9,7 +9,7 @@ pytestmark = pytest.mark.ui
 
 def test_transfer(page: Page):
     tx = make_transaction(amount=100.50)
-    app = FinPayPage(page)
+    app = MockPaymentsPage(page)
     app.open_and_sign_in()
     app.send_transaction(tx)
       
@@ -17,7 +17,7 @@ def test_transfer(page: Page):
 
 @pytest.mark.negative
 def test_transfer_with_negative_amount_shows_error(page: Page):
-    app = FinPayPage(page)
+    app = MockPaymentsPage(page)
     app.open_and_sign_in()
     app.send_transaction(make_transaction(amount=-5))
       

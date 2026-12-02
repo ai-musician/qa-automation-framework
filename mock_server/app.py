@@ -14,7 +14,7 @@ The fake fintech API (plus a tiny web UI) that the tests run against.
     POST   /debug/crash                 end the process, as a crash would (admin; only with FAULT_INJECTION=on)
     GET    /ui                          mock frontend (registration + transactions)
 
-    gRPC   finpay.v1.UserService on port 50052 (grpc_api/users.proto, mock_server/grpc_server.py): the same users and
+    gRPC   mockpayments.v1.UserService on port 50052 (grpc_api/users.proto, mock_server/grpc_server.py): the same users and
            transactions, over gRPC
 
 Users and transactions live in Postgres when DATABASE_URL is set (docker-compose.yml runs one), otherwise in Python
@@ -413,7 +413,7 @@ def add_version(response):
 
 
 # ---------- fault injection, for the chaos tests ----------
-# Only exists when FAULT_INJECTION=on, which only the chaos tests' inference Deployment sets (charts/finpay).
+# Only exists when FAULT_INJECTION=on, which only the chaos tests' inference Deployment sets (charts/mock-payments).
 if os.getenv("FAULT_INJECTION") == "on":
     @app.post("/debug/crash")
     @inference_auth

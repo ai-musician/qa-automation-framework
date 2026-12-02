@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
-  "title": "finpay chart values",
+  "title": "mock-payments chart values",
   "type": "object",
   "additionalProperties": false,
   "required": ["images", "apiKeysSecret", "api", "inference", "tests"],

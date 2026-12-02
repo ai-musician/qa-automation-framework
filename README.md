@@ -1,10 +1,10 @@
-# FinPay QA Automation Framework
+# QA Automation Framework
 
 [![tests](https://github.com/ai-musician/qa-automation-framework/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ai-musician/qa-automation-framework/actions/workflows/tests.yml?query=branch%3Amain)
 
-A test automation framework for a fintech API and web UI, with a mock LLM inference service for performance and
-reliability testing. Tests go through the **REST API**, **gRPC**, the **web UI**, the **database**, and the system **under load
-and failure** on Kubernetes.
+A test automation framework for a mock payments API and web UI (a demo app in this repository, not a real
+service), with a mock LLM inference service for performance and reliability testing. Tests go through the **REST API**,
+**gRPC**, the **web UI**, the **database**, and the system **under load and failure** on Kubernetes.
 
 - **Stack:** Python 3.12 · pytest · Playwright · gRPC/protobuf · Docker · Postgres · Kubernetes (kind) · Helm · GitHub Actions · AWS CloudFormation · Allure
 - **Results:** 13 API defects found, each with a guarding test · chaos test: **0 failed replies** on graceful pod shutdown ·
@@ -83,7 +83,7 @@ docker compose run --rm --build tests                  # API + UI + database tes
 docker compose run --rm --build tests pytest -m perf   # performance tests (PERF_LOAD=3 docker compose run ... for 3x)
 docker compose run --rm --build tests pytest -m api    # any pytest command works the same way
 docker compose up --build api                          # just the API (and its database), at http://localhost:5050
-docker compose exec db psql -U qa finpay               # look inside the database while it runs: \dt, SELECT * FROM users;
+docker compose exec db psql -U qa mock_payments        # look inside the database while it runs: \dt, SELECT * FROM users;
 docker compose down                                    # stop and remove the containers and the database's data (the API keeps running until then)
 ```
 
@@ -110,14 +110,14 @@ START_MOCK_SERVER=false API_BASE_URL=http://<qa-machine>:5050 BASE_URL=http://<q
 
 ```bash
 docker compose run --rm --build --no-deps \
-  -e API_BASE_URL=https://api.qa.finpay.example \
-  -e BASE_URL=https://qa.finpay.example \
+  -e API_BASE_URL=https://api.qa.mock-payments.example \
+  -e BASE_URL=https://qa.mock-payments.example \
   -e API_KEY -e ADMIN_API_KEY \
   tests
 ```
 
 - `--no-deps`: don't start the local API container; the tests only call the QA server.
-- The gRPC tests look for the API's gRPC port at `GRPC_TARGET`: add `-e GRPC_TARGET=grpc.qa.finpay.example:443`, or
+- The gRPC tests look for the API's gRPC port at `GRPC_TARGET`: add `-e GRPC_TARGET=grpc.qa.mock-payments.example:443`, or
   `-e GRPC_TARGET=` to skip them if that environment doesn't expose gRPC.
 - `-e API_KEY` with no value passes the key in from your shell or a CI secret. Keys are never in the image:
   `.dockerignore` keeps `.env` files out.
@@ -134,7 +134,7 @@ docker compose run --rm --build --no-deps \
 
 ### Run on Kubernetes
 
-The same two images, deployed with a **Helm chart** ([`charts/finpay`](charts/finpay)) to a local Kubernetes cluster
+The same two images, deployed with a **Helm chart** ([`charts/mock-payments`](charts/mock-payments)) to a local Kubernetes cluster
 ([kind](https://kind.sigs.k8s.io/): Kubernetes in Docker). The tests are part of the chart, as `helm test` pods. CI
 runs this on every pull request and merge (job "Tests on Kubernetes"), including the
 [chaos tests](#chaos-testing-losing-an-inference-pod-under-load) and the
@@ -149,15 +149,15 @@ kind delete cluster --name qa      # remove the cluster
 What the script does, by hand:
 
 ```bash
-helm lint --strict charts/finpay                                   # templates and values (values.schema.json)
-helm upgrade --install finpay charts/finpay -n qa --wait --force-conflicts   # deploy, or update what changed
-helm test finpay -n qa --filter name=tests                        # API + UI + gRPC tests, as a pod
-helm test finpay -n qa --filter name=chaos                        # stop an inference pod under load
-helm test finpay -n qa --filter name=upgrade                      # release new versions under load
+helm lint --strict charts/mock-payments                            # templates and values (values.schema.json)
+helm upgrade --install mock-payments charts/mock-payments -n qa --wait --force-conflicts   # deploy, or update what changed
+helm test mock-payments -n qa --filter name=tests                 # API + UI + gRPC tests, as a pod
+helm test mock-payments -n qa --filter name=chaos                 # stop an inference pod under load
+helm test mock-payments -n qa --filter name=upgrade               # release new versions under load
 kubectl -n qa logs tests                                          # a test pod's output (kept until the next run)
 ```
 
-| File in `charts/finpay` | What it defines |
+| File in `charts/mock-payments` | What it defines |
 |---|---|
 | `values.yaml` | What changes per cluster: the images and pull policy (kind loads them; a cloud pulls from a registry), replicas, resources, which tests exist. `values.schema.json` rejects a typo or a wrong type before anything is deployed |
 | `templates/api.yaml` | **Deployment** `api`: readiness and liveness probes, CPU/memory requests and limits, runs as non-root with a read-only filesystem. **Service** `api` with two named ports: `http://api:5050` and gRPC at `api:50052`, as in Docker Compose |
@@ -324,7 +324,7 @@ mock_server/
   schema.sql          The Postgres tables, created by the API when it starts
   static/index.html   Mock frontend (sign in, register user, send transaction, history)
 grpc_api/
-  users.proto         The gRPC contract (finpay.v1.UserService)
+  users.proto         The gRPC contract (mockpayments.v1.UserService)
   users_pb2*.py       Generated from users.proto, never edited by hand
 config.py             Environment configuration (which URLs, which API keys)
 conftest.py           Starts the mock server once (also for parallel runs); fixtures: API clients, fresh_user
@@ -343,7 +343,7 @@ tests/
     test_user_service.py  gRPC: status codes, auth on every RPC, streaming, the same data as REST
     test_contract.py      The .proto contract: generated code up to date, field numbers never change
   ui/
-    pages.py          Page Object for the frontend (FinPayPage)
+    pages.py          Page Object for the frontend (MockPaymentsPage)
     test_ui_*.py      UI tests: registration, transactions, error messages
   db/
     test_database.py  What the API actually stored: exact amounts, cascading deletes, the unique email under a race
@@ -361,7 +361,7 @@ data/
 scripts/              Load seed data into a running server by hand; k8s_test.sh (tests on a cluster);
                       cluster.sh (create / test / destroy a cluster on kind, EKS, GKE or AKS)
 charts/
-  finpay/             Helm chart: the API, the inference service, and the tests as `helm test` pods
+  mock-payments/             Helm chart: the API, the inference service, and the tests as `helm test` pods
 allure/
   plugin/             Allure plugin: this project's logo and styles, and a clear empty state for Categories
 infra/
@@ -441,7 +441,7 @@ The requirements also give no validation rules, so these were chosen as reasonab
 | **UI: transaction creation** | `tests/ui/test_ui_transactions.py::test_transfer` |
 | **UI: error messages** | `test_register_user_with_invalid_email`, `test_transfer_with_negative_amount_shows_error` |
 | **Test data factories** | `utils/factories.py` (valid data), `data/negative/*.json` + `utils/test_data.py` (invalid data) |
-| **Helper functions** | `Client` + fixtures in `conftest.py`, `FinPayPage` in `tests/ui/pages.py` |
+| **Helper functions** | `Client` + fixtures in `conftest.py`, `MockPaymentsPage` in `tests/ui/pages.py` |
 | **Environment configuration** | `config.py` + `.env.<name>` files |
 | **Custom assertions** | `utils/assertions.py` |
 | **Reporting: results (multiple formats)** | `reports/report.html` (people) + `reports/junit.xml` (CI) |
@@ -479,7 +479,7 @@ request is sent twice and must be 403 for one caller and 200 for the other.
 **Custom assertions that explain failures.** `assert_api_error(res, "EMAIL_EXISTS", 409)` checks status, error code
 and message, and on failure prints the full response body, so a failure can be diagnosed from the report alone.
 
-**Page Object Model for UI.** `FinPayPage` holds every locator and user action (`open_and_sign_in`, `register`,
+**Page Object Model for UI.** `MockPaymentsPage` holds every locator and user action (`open_and_sign_in`, `register`,
 `send_transaction`). Tests read as user steps; a UI change means editing one file.
 
 **`data-testid` locators.** Tests find elements by `data-testid`, not CSS classes or layout, so styling changes don't break them.
@@ -514,7 +514,7 @@ service and its test runner are deployed separately; pointing the tests image at
 
 ## gRPC: the same users over a second protocol
 
-The API also serves its users and transactions over gRPC: `finpay.v1.UserService`, defined in
+The API also serves its users and transactions over gRPC: `mockpayments.v1.UserService`, defined in
 [`grpc_api/users.proto`](grpc_api/users.proto). It runs in the same process as the REST API
 ([`mock_server/grpc_server.py`](mock_server/grpc_server.py)) and uses the same store, API keys and validation rules.
 So a user created over REST can be read over gRPC and the other way round, in memory or on Postgres.
@@ -595,10 +595,10 @@ runs the official `postgres` image as it is, configured by environment variables
 `api` and `tests` are built from this repo's Dockerfile. Compose then runs all three together: one network, the start
 order (`depends_on` with `condition: service_healthy`), and each container's settings.
 
-**How the containers find each other.** By service name: the API connects to `postgresql://...@db:5432/finpay`, the
+**How the containers find each other.** By service name: the API connects to `postgresql://...@db:5432/mock_payments`, the
 tests call `http://api:5050`. Docker's network resolves `db` and `api` to the right container. Only the API's port is
 published to your machine (`5050:5050`); the database is reachable from the other containers only, which is how a
-production database should be too. To look inside it, `docker compose exec db psql -U qa finpay`.
+production database should be too. To look inside it, `docker compose exec db psql -U qa mock_payments`.
 
 **Where the data lives.** In memory (`tmpfs`), on purpose: each `docker compose down` throws the data away, so the
 next run starts from an empty database, and memory is faster than disk. A real service would keep it on a named
@@ -676,8 +676,8 @@ Settings come from environment variables, optionally loaded from `.env.<ENV_NAME
 Example `.env.staging` (git-ignored, so real keys are never committed):
 
 ```
-BASE_URL=https://staging.finpay.example
-API_BASE_URL=https://api.staging.finpay.example
+BASE_URL=https://staging.mock-payments.example
+API_BASE_URL=https://api.staging.mock-payments.example
 API_KEY=...
 ADMIN_API_KEY=...
 START_MOCK_SERVER=false

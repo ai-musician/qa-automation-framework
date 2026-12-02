@@ -3,7 +3,7 @@ from playwright.sync_api import expect
 
 UI_URL = config.env.base_url + "/ui"
 
-class FinPayPage:
+class MockPaymentsPage:
     def __init__(self, page):
         self.page = page
 

@@ -12,7 +12,7 @@ COPY mock_server/ mock_server/
 COPY grpc_api/ grpc_api/
 ENV HOST=0.0.0.0 PORT=5050 GRPC_PORT=50052
 EXPOSE 5050 50052
-# not root: the same UID as the Helm chart (charts/finpay), and a number so that Kubernetes' runAsNonRoot can verify it
+# not root: the same UID as the Helm chart (charts/mock-payments), and a number so that Kubernetes' runAsNonRoot can verify it
 USER 10001:10001
 HEALTHCHECK --interval=2s --timeout=2s --retries=15 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:5050/')"

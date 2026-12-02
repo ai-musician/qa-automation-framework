@@ -1,4 +1,4 @@
-// The gRPC contract for FinPay users: the same users and transactions as the REST API, over gRPC.
+// The gRPC contract for the mock payments API: the same users and transactions as the REST API, over gRPC.
 //
 // The Python code next to this file (users_pb2*.py) is generated from it, never edited by hand:
 //
@@ -10,7 +10,7 @@
 
 syntax = "proto3";
 
-package finpay.v1;
+package mockpayments.v1;
 
 import "google/protobuf/timestamp.proto";
 

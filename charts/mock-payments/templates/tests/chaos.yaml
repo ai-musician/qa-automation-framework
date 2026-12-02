@@ -1,5 +1,5 @@
 {{- if and .Values.tests.chaos .Values.inference.enabled }}
-# The chaos tests (tests/chaos), run by `helm test finpay --filter name=chaos`: they stream chat requests to the
+# The chaos tests (tests/chaos), run by `helm test mock-payments --filter name=chaos`: they stream chat requests to the
 # inference Service and stop one of its pods partway through. To do that, the test pod's service account may list
 # and delete pods, and only in this namespace.
 apiVersion: v1
@@ -7,14 +7,14 @@ kind: ServiceAccount
 metadata:
   name: chaos
   labels:
-    {{- include "finpay.labels" (dict "root" $ "app" "chaos") | nindent 4 }}
+    {{- include "mock-payments.labels" (dict "root" $ "app" "chaos") | nindent 4 }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: chaos
   labels:
-    {{- include "finpay.labels" (dict "root" $ "app" "chaos") | nindent 4 }}
+    {{- include "mock-payments.labels" (dict "root" $ "app" "chaos") | nindent 4 }}
 rules:
   - apiGroups: [""]
     resources: [pods]
@@ -25,7 +25,7 @@ kind: RoleBinding
 metadata:
   name: chaos
   labels:
-    {{- include "finpay.labels" (dict "root" $ "app" "chaos") | nindent 4 }}
+    {{- include "mock-payments.labels" (dict "root" $ "app" "chaos") | nindent 4 }}
 subjects:
   - kind: ServiceAccount
     name: chaos
@@ -35,7 +35,7 @@ roleRef:
   kind: Role
   name: chaos
 ---
-{{- include "finpay.testPod" (dict
+{{- include "mock-payments.testPod" (dict
       "root" $ "name" "chaos" "service" "inference" "deadline" 600 "serviceAccount" "chaos"
       "command" (list "pytest" "-m" "chaos" "tests/chaos" "-p" "no:cacheprovider")
       "resources" (dict "requests" (dict "cpu" "500m" "memory" "512Mi") "limits" (dict "memory" "1Gi"))

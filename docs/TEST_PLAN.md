@@ -1,4 +1,4 @@
-# Test plan: FinPay API, web UI and inference service
+# Test plan: mock payments API, web UI and inference service
 
 One page: what is tested, how, when testing starts and stops, and what must be true before a release.
 Metric definitions and goals are in [KPIs.md](KPIs.md); how to run everything is in the [README](../README.md).

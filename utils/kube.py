@@ -1,6 +1,6 @@
 """
 The few Kubernetes API calls the tests need, as plain HTTPS with the pod's own service account: the tests image needs
-no Kubernetes client. What a test may do is set by its pod's Role (charts/finpay/templates/tests/: chaos.yaml,
+no Kubernetes client. What a test may do is set by its pod's Role (charts/mock-payments/templates/tests/: chaos.yaml,
 upgrade.yaml).
 """
 import json

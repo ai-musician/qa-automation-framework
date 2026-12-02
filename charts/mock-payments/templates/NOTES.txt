@@ -1,4 +1,4 @@
-FinPay is deployed in namespace {{ .Release.Namespace }}:
+The mock payments API is deployed in namespace {{ .Release.Namespace }}:
   REST  http://api:5050      gRPC  api:50052{{ if .Values.inference.enabled }}      inference  http://inference:5050{{ end }}
 
 Run the tests (each is a pod; its output: kubectl -n {{ .Release.Namespace }} logs <name>):
