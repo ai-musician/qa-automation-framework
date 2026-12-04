@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="navy">#0F2A3D</color>
+    <color name="teal">#0E8C7F</color>
+    <color name="error">#B00020</color>
+    <color name="muted">#5A6B78</color>
+
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/teal</item>
+        <item name="android:colorAccent">@color/teal</item>
+        <!-- Android 15 draws apps edge to edge, behind a transparent status bar: dark icons on the light screen -->
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Title">
+        <item name="android:textSize">24sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/navy</item>
+        <item name="android:layout_marginBottom">16dp</item>
+    </style>
+
+    <style name="Section">
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/navy</item>
+        <item name="android:layout_marginTop">24dp</item>
+    </style>
+
+    <style name="FieldError">
+        <item name="android:textColor">@color/error</item>
+        <item name="android:visibility">gone</item>
+    </style>
+</resources>

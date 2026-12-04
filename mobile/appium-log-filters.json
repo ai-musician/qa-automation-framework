@@ -1,0 +1,5 @@
+[
+  {"pattern": "\"text\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*\"", "flags": "g", "replacer": "\"text\":\"***\""},
+  {"pattern": "\"value\"\\s*:\\s*\\[[^\\]]*\\]", "flags": "g", "replacer": "\"value\":[\"***\"]"},
+  {"pattern": "setValue\\(\\) with args: \\[.*", "flags": "g", "replacer": "setValue() with args: [***]"}
+]

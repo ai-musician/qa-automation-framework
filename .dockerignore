@@ -7,3 +7,4 @@ reports/
 .env
 .env.*
 .DS_Store
+mobile/

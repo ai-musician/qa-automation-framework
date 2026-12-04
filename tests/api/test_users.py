@@ -75,6 +75,7 @@ def test_admin_can_issue_api_key_for_user(admin_api, client, fresh_user):
     login = client.post("/api/auth/token", {"apiKey": res.json()["apiKey"]})    # the new key works
     assert_status(login, 200)
     assert login.json()["role"] == "user"
+    assert login.json()["userId"] == fresh_user["id"]
 
 @pytest.mark.negative
 def test_user_cannot_issue_api_key(user_api, fresh_user):

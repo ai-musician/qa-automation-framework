@@ -9,3 +9,9 @@ reports/
 *.tfstate
 *.tfstate.*
 .clusters/
+
+# Android app build output (mobile/android)
+.gradle/
+.kotlin/
+build/
+local.properties
