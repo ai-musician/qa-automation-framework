@@ -68,7 +68,12 @@ def app(driver, request) -> LoginScreen:
         driver.orientation = "PORTRAIT"
     driver.terminate_app(PACKAGE)
     driver.activate_app(PACKAGE)
-    yield LoginScreen(driver)
+    try:
+        screen = LoginScreen(driver)
+    except AssertionError as e:                  # the app didn't come up: show what was on screen instead
+        attach_failure(driver, request.node.name)
+        raise AssertionError(f"{e} (in front: {driver.current_package}/{driver.current_activity})") from None
+    yield screen
 
     report = getattr(request.node, "report_call", None)
     if report is not None and report.failed:

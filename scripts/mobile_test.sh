@@ -43,6 +43,8 @@ fi
 echo "== Waiting for Android to finish booting"
 adb wait-for-device       # also waits out "device offline" while the adb server (re)connects
 until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done
+# what's in front now: a system dialog ("isn't responding") here would cover the app in every test
+adb shell dumpsys window | grep -m1 mCurrentFocus || true
 
 if ! curl -sf "$APPIUM_URL/status" > /dev/null; then
   echo "== Starting Appium"
@@ -54,4 +56,11 @@ if ! curl -sf "$APPIUM_URL/status" > /dev/null; then
 fi
 
 echo "== Running the mobile tests"
-"$PYTHON" -m pytest -m mobile tests/mobile "$@"
+status=0
+"$PYTHON" -m pytest -m mobile tests/mobile "$@" || status=$?
+if [ "$status" != 0 ]; then
+  # crashes and "not responding" dialogs, from Android's own log; only these tags, so nothing the tests typed
+  adb logcat -d -v time -s AndroidRuntime:E ActivityManager:* ActivityTaskManager:* > reports/logcat.txt 2>&1 || true
+  echo "Android's log of crashes and app starts: reports/logcat.txt"
+fi
+exit "$status"
