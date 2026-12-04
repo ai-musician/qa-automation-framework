@@ -147,7 +147,8 @@ def issue_token():
         return fail(401, "INVALID_API_KEY", "Invalid API key")
     token = str(uuid.uuid4())
     sessions[token] = caller
-    return jsonify({"token": token, "role": caller["role"]}), 200
+    # userId: who the caller is (null for an admin), so a client such as the mobile app can load its own account
+    return jsonify({"token": token, "role": caller["role"], "userId": caller["userId"]}), 200
 
 
 # ---------- users ----------

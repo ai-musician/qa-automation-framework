@@ -14,10 +14,12 @@
 #                `helm test` pods: the API + UI + gRPC tests, then stopping an inference pod under load
 #                (tests/chaos), then releasing new versions under load (tests/upgrade): scripts/k8s_test.sh, the
 #                same script as on a laptop (see README: Run on Kubernetes)           ~6 min
+#   mobile       builds the Android app (mobile/android), starts an Android emulator, and runs its Appium tests
+#                (tests/mobile): scripts/mobile_test.sh, the same script as on a laptop             ~10 min
 #   kpi          QA KPIs from the two jobs' reports (utils/kpi.py), always runs; reports, never fails the build
 #   aws-qa       merges to main (and manual runs): creates a QA environment on AWS from infra/qa-env.yml, runs the
 #                API + UI tests against it, deletes it, and checks nothing was left (see README: AWS QA environment)
-#   allure       merges to main (and manual runs): builds the Allure report from both test jobs, with history,
+#   allure       merges to main (and manual runs): builds the Allure report from the test jobs, with history,
 #                and publishes it to GitHub Pages: the KPI dashboard at / and the report at /report/; refuses to publish if a
 #                credential made it into either
 #
@@ -175,6 +177,71 @@ jobs:
           kubectl --context kind-qa -n qa get all
           kubectl --context kind-qa -n qa get events --sort-by=.lastTimestamp | tail -30
 
+  mobile:
+    name: Mobile tests (Appium, Android emulator)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      APPIUM_VERSION: "4.0.2"
+      UIAUTOMATOR2_VERSION: "10.4.2"
+    steps:
+      - uses: actions/checkout@v7
+
+      # GitHub's Linux runners support KVM; without it the emulator is far too slow to test on
+      - name: Let the emulator use hardware acceleration (KVM)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"        # the Android Gradle plugin runs on Java 17+
+
+      - uses: gradle/actions/setup-gradle@v6     # caches Gradle and its downloads between runs
+
+      - name: Build the app
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install the test dependencies
+        run: pip install -r requirements.txt
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"        # Appium 4 needs Node 22.22+, 24.15+ or 26+
+
+      - name: Install Appium and the UiAutomator2 driver
+        run: |
+          npm install -g "appium@$APPIUM_VERSION"
+          appium driver install "uiautomator2@$UIAUTOMATOR2_VERSION"
+
+      # pinned to a commit, like kind and Helm above: a third-party action runs with this job's permissions
+      - name: Start an Android emulator and run the mobile tests
+        uses: ReactiveCircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc   # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: scripts/mobile_test.sh
+
+      - name: Upload reports (HTML, JUnit, Allure results, Appium log, failure screenshots)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mobile-reports
+          path: reports/
+          retention-days: 14
+
   kpi:
     name: QA KPIs
     needs: [functional, performance]
@@ -220,7 +287,7 @@ jobs:
 
   allure:
     name: Allure report + KPI dashboard (GitHub Pages)
-    needs: [functional, performance, kpi]
+    needs: [functional, performance, mobile, kpi]
     # main only: the report is public. always(): a red run is exactly the one worth looking at
     if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.functional.result != 'cancelled'
     runs-on: ubuntu-24.04
@@ -255,6 +322,14 @@ jobs:
           name: performance-reports
           path: reports/performance
 
+      - name: Download mobile results
+        if: needs.mobile.result == 'success' || needs.mobile.result == 'failure'
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: mobile-reports
+          path: reports/mobile
+
       - name: Collect results, history and run details
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -262,6 +337,7 @@ jobs:
           mkdir -p results/history
           cp reports/functional/allure-results/* results/ 2>/dev/null || true
           cp reports/performance/allure-results/* results/ 2>/dev/null || true
+          cp reports/mobile/allure-results/* results/ 2>/dev/null || true
 
           # history from the report that's live now: this is what fills the trend charts run after run
           # (the report lives at /report/; until the first publish there, it was at the site root)
@@ -281,6 +357,7 @@ jobs:
           API=mock fintech API + Postgres in Docker
           Functional.tests=pytest -n auto (parallel)
           Performance.load=PERF_LOAD=3, one process
+          Mobile=Android 15 emulator (API 35), Appium UiAutomator2
           EOF
 
           # failures sorted the way a triage would: the product is wrong, or the test is

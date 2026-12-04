@@ -83,16 +83,16 @@ def start_mock_server() -> subprocess.Popen:
 
 
 # ---------- Allure labels ----------
-LAYERS = {"api": "API", "grpc": "gRPC", "ui": "UI", "perf": "Performance"}      # pytest marker -> Allure epic
+LAYERS = {"api": "API", "grpc": "gRPC", "ui": "UI", "mobile": "Mobile", "perf": "Performance"}      # pytest marker -> Allure epic
 
 
 @pytest.fixture(autouse=True)
 def allure_labels(request):
-    """Groups the Allure report by layer (API / gRPC / UI / Performance) and by test module (users, transactions...)."""
+    """Groups the Allure report by layer (API / gRPC / UI / Mobile / Performance) and by test module (users, transactions...)."""
     epic = next((name for marker, name in LAYERS.items() if request.node.get_closest_marker(marker)), "Other")
     allure.dynamic.epic(epic)
     module = request.node.module.__name__.rsplit(".", 1)[-1]       # tests.api.test_users -> test_users
-    allure.dynamic.feature(module.removeprefix("test_").removeprefix("ui_").replace("_", " "))
+    allure.dynamic.feature(module.removeprefix("test_").removeprefix("ui_").removeprefix("mobile_").replace("_", " "))
 
     # Allure records each parametrized test's inputs, and negative cases carry API keys: mask them too.
     # Allure also identifies a test across runs by its parameter values, and masked values can be identical

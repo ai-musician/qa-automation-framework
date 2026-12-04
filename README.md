@@ -2,11 +2,12 @@
 
 [![tests](https://github.com/ai-musician/qa-automation-framework/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ai-musician/qa-automation-framework/actions/workflows/tests.yml?query=branch%3Amain)
 
-A test automation framework for a mock payments API and web UI (a demo app in this repository, not a real
-service), with a mock LLM inference service for performance and reliability testing. Tests go through the **REST API**,
-**gRPC**, the **web UI**, the **database**, and the system **under load and failure** on Kubernetes.
+A test automation framework for a mock payments API, web UI and Android app (a demo product in this repository, not a
+real service), with a mock LLM inference service for performance and reliability testing. Tests go through the
+**REST API**, **gRPC**, the **web UI**, a **native Android app** (Appium), the **database**, and the system
+**under load and failure** on Kubernetes.
 
-- **Stack:** Python 3.12 · pytest · Playwright · gRPC/protobuf · Docker · Postgres · Kubernetes (kind) · Helm · GitHub Actions · AWS CloudFormation · Allure
+- **Stack:** Python 3.12 · pytest · Playwright · Appium (Android, UiAutomator2) · Kotlin · gRPC/protobuf · Docker · Postgres · Kubernetes (kind) · Helm · GitHub Actions · AWS CloudFormation · Allure
 - **Results:** 13 API defects found, each with a guarding test · chaos test: **0 failed replies** on graceful pod shutdown ·
   rolling upgrades (good and broken version) under load: **0 failed replies** · load tests gated on TP99 SLOs
 - **Release gate:** CI is the pre-release regression gate. Every pull request and merge runs the full suite on Docker and
@@ -18,7 +19,7 @@ service), with a mock LLM inference service for performance and reliability test
 |---|---|
 | **[QA dashboard](https://ai-musician.github.io/qa-automation-framework/)** | the run's status, quality KPIs against their goals, trends, latency against SLOs |
 | **[Test report](https://ai-musician.github.io/qa-automation-framework/report/)** | every test with its steps and API calls (Allure) |
-| **[CI runs](https://github.com/ai-musician/qa-automation-framework/actions/workflows/tests.yml?query=branch%3Amain)** | API + UI, performance, Kubernetes with chaos tests, AWS QA environment, KPIs, publishing |
+| **[CI runs](https://github.com/ai-musician/qa-automation-framework/actions/workflows/tests.yml?query=branch%3Amain)** | API + UI, performance, mobile on an Android emulator, Kubernetes with chaos tests, AWS QA environment, KPIs, publishing |
 
 Also in the stack: pytest-xdist, fixtures, markers and parametrize · requests · Flask (the mock server) · Docker
 Compose. The plan, scope and release sign-off checklist are in **[docs/TEST_PLAN.md](docs/TEST_PLAN.md)**. How to
@@ -33,6 +34,7 @@ repo's docs and the runbook. It comes with an evaluation harness that grades its
 |---|---|
 | **Test design** | Data-driven negative tests (76 cases in JSON), factories, page objects, self-cleaning fixtures, [custom assertions](#design-decisions) |
 | **Finding real bugs** | [13 defects found in the API](#bugs-found-in-the-mock-api-and-fixed), each with a guarding test and a severity |
+| **Mobile automation** | [A native Android app](#mobile-the-android-app-with-appium) tested with Appium: screen objects, every result checked against what the API stored, rotation, background and Back, failure screenshots, on an emulator in CI |
 | **More than one protocol** | [A gRPC service](#grpc-the-same-users-over-a-second-protocol) tested for status codes, auth on every RPC, server streaming, agreement with REST, and a `.proto` contract check |
 | **Beyond the response** | [Database tests](#the-database-postgres-in-docker) that read the tables: money stored exactly, no orphans, a unique-email race |
 | **Performance engineering** | [Load tests with TP99 SLOs](#performance-testing), lost-write checks, and [LLM streaming metrics](#inference-performance) (TTFT, time between tokens) |
@@ -43,7 +45,7 @@ repo's docs and the runbook. It comes with an evaluation harness that grades its
 
 **Contents:** [Quick start](#quick-start) · [Docker](#or-in-docker-nothing-to-install-but-docker) ·
 [Kubernetes](#run-on-kubernetes) · [Project layout](#project-layout) · [System under test](#the-system-under-test) ·
-[Design decisions](#design-decisions) · [gRPC](#grpc-the-same-users-over-a-second-protocol) · [Database](#the-database-postgres-in-docker) · [AWS](#aws-qa-environment) ·
+[Design decisions](#design-decisions) · [Mobile](#mobile-the-android-app-with-appium) · [gRPC](#grpc-the-same-users-over-a-second-protocol) · [Database](#the-database-postgres-in-docker) · [AWS](#aws-qa-environment) ·
 [Reporting](#reporting) · [KPIs](#qa-kpis) · [Performance](#performance-testing) · [CI/CD](#cicd-github-actions) ·
 [Bugs found](#bugs-found-in-the-mock-api-and-fixed)
 
@@ -70,6 +72,7 @@ pytest                      # run everything (starts the mock server automatical
 | `pytest -m ui --headed` | UI tests in a visible browser |
 | `pytest -m ui --browser firefox` | UI tests in another browser (chromium / firefox / webkit) |
 | `pytest -m perf` | performance and concurrency tests (**not** included in a plain `pytest` run) |
+| `scripts/mobile_test.sh` | the Android app tests: builds the app, starts an emulator and Appium, runs `pytest -m mobile` (**not** in a plain `pytest` run; setup in [Mobile](#mobile-the-android-app-with-appium)) |
 | `pytest -k transaction` | tests with "transaction" in the name |
 | `pytest -n auto` | all tests in parallel, one worker per CPU core (pytest-xdist; see below) |
 | `ENV_NAME=staging pytest` | run against another environment (see below) |
@@ -314,7 +317,8 @@ the same checkout. A shared team setup would keep it in a remote backend (S3, GC
 
 ```
 .github/workflows/
-  tests.yml           CI: functional + performance tests (in Docker), then QA KPIs, on every pull request and merge to main
+  tests.yml           CI: functional + performance tests (in Docker), mobile tests (Android emulator), then QA KPIs,
+                      on every pull request and merge to main
 Dockerfile            Two images: api (the mock API) and tests (pytest + Playwright with browsers)
 docker-compose.yml    Runs Postgres, the API and the tests in separate containers
 mock_server/
@@ -323,6 +327,9 @@ mock_server/
   store.py            Where the API keeps users and transactions: Postgres (DATABASE_URL) or in memory
   schema.sql          The Postgres tables, created by the API when it starts
   static/index.html   Mock frontend (sign in, register user, send transaction, history)
+mobile/
+  android/            The Android app (Kotlin): sign in, send money, history; calls the same API
+  appium-log-filters.json   Masks typed text (API keys) in Appium's log
 grpc_api/
   users.proto         The gRPC contract (mockpayments.v1.UserService)
   users_pb2*.py       Generated from users.proto, never edited by hand
@@ -345,6 +352,10 @@ tests/
   ui/
     pages.py          Page Object for the frontend (MockPaymentsPage)
     test_ui_*.py      UI tests: registration, transactions, error messages
+  mobile/
+    screens.py        Screen objects for the Android app (LoginScreen, HomeScreen, HistoryScreen)
+    conftest.py       The Appium session, the app started fresh per test, a new customer with their own API key
+    test_mobile_*.py  Android app tests: sign in and out, payments, validation, history, rotation, background
   db/
     test_database.py  What the API actually stored: exact amounts, cascading deletes, the unique email under a race
   perf/
@@ -359,7 +370,8 @@ data/
   bugs.json           Bugs found before release, with severity (feeds the KPI report)
   *.json              Seed data for the scripts
 scripts/              Load seed data into a running server by hand; k8s_test.sh (tests on a cluster);
-                      cluster.sh (create / test / destroy a cluster on kind, EKS, GKE or AKS)
+                      cluster.sh (create / test / destroy a cluster on kind, EKS, GKE or AKS);
+                      mobile_test.sh (build the Android app, start an emulator and Appium, run the mobile tests)
 charts/
   mock-payments/             Helm chart: the API, the inference service, and the tests as `helm test` pods
 allure/
@@ -383,7 +395,7 @@ and in in-memory dicts everywhere else; sessions are always in memory (Redis in 
 
 | Endpoint | Purpose | Responses |
 |---|---|---|
-| `POST /api/auth/token` | exchange an API key for a bearer token | 200, 401 |
+| `POST /api/auth/token` | exchange an API key for a bearer token; the reply also says who the caller is (`role`, `userId`) | 200, 401 |
 | `POST /api/users` | create user | 201, 400, 401, 409 |
 | `GET /api/users/:id` | get user | 200, 401, 404 |
 | `GET /api/users` | list users (**admin only**) | 200, 401, 403 |
@@ -511,6 +523,70 @@ service and its test runner are deployed separately; pointing the tests image at
 `API_BASE_URL`. The API container has a health check, and the tests wait for it instead of sleeping.
 
 ---
+
+## Mobile: the Android app with Appium
+
+[`mobile/android`](mobile/android) is a small native Android app (Kotlin, Android 8 to 15) for the same mock payments
+API: sign in with an API key, see your account, send money (transfer, deposit, withdrawal), and read your history.
+It is a client of the API, as a consumer app would be, so the app and the API are tested together.
+[`tests/mobile`](tests/mobile) drives it with **Appium** (UiAutomator2 driver) from pytest, on an emulator locally and in CI.
+
+**Setup on a Mac, once** (about 7 GB with the emulator; Java 17 or later):
+
+```bash
+brew install --cask android-commandlinetools
+export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+sdkmanager "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;arm64-v8a"
+avdmanager create avd -n mock_payments_api35 -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_6
+npm install -g appium@4.0.2 && appium driver install uiautomator2@10.4.2
+pip install -r requirements.txt                   # includes Appium-Python-Client
+```
+
+**Run:**
+
+```bash
+scripts/mobile_test.sh                    # build the app, start the emulator and Appium if needed, run the tests
+scripts/mobile_test.sh -k rotation        # extra arguments go to pytest
+```
+
+It reuses an emulator or device that is already connected, and an Appium server already running at `APPIUM_URL`.
+The tests run one at a time (one device). 20 tests take about 2½ minutes on an M-series Mac.
+
+| Test | What it checks |
+|---|---|
+| Sign in | your name, account type and ID are shown; a wrong or empty key shows an error; an admin key is refused (the app is for customers) |
+| Sign out, Back, background | after signing out, Back leaves the app instead of returning to the account; Back from home leaves the app still signed in; the session survives 3 s in the background |
+| Payments | a deposit and a transfer are shown **and stored** (read back through the API); the recipient field appears only for transfers |
+| Validation | negative, zero, 3-decimal, over-the-limit and empty amounts, and a missing or unknown recipient: each message appears under its field and **nothing is stored** |
+| History | three transactions newest first, with exact amounts; an empty history for a new customer |
+| Rotation | a payment being typed survives rotating the phone (amount and chosen type), and so does the result message |
+
+**How it's built:**
+- **Screen objects** (`tests/mobile/screens.py`), like the web UI's page object: tests say `home.send("deposit", "25.50")`,
+  not which views to tap. Every view the tests use has an Android resource id, so a locator is just its name
+  (`amount` → `com.example.mockpayments:id/amount`). No XPath, which breaks on layout changes and is slow on Android.
+- **Set up and check through the API, act on the device.** Each test gets a brand-new customer and API key from the
+  API (`mobile_user`), signs in on the phone, and then reads back what the API stored. A screen that says
+  "completed" for a payment that was never saved fails the test. A history test creates its three transactions through
+  the API, which is quicker than tapping, because the test is about the history screen.
+- **One Appium session per run, a fresh app per test.** Installing the app and starting UiAutomator2 takes several
+  seconds, so that happens once. Before each test the app is stopped and started again, which also ends its in-memory
+  session, so every test starts at sign-in and no test depends on another.
+- **Waits, not sleeps.** Every lookup waits up to 15 s for the view. A view that is still missing after 2 s may be off
+  screen (in landscape, for example), so the wait starts scrolling. Scrolling sooner made every API wait cost a
+  2 s swipe, and the suite ran 6 minutes instead of 2½.
+- **Mobile-only behaviour gets its own tests:** rotation (the screen is recreated), Back, and the app going to the
+  background. These are where mobile apps lose state.
+- **Failures are easy to diagnose:** a failing test attaches a screenshot and the view hierarchy to the Allure report and
+  saves the screenshot to `reports/artifacts/mobile/`. Appium's own log is `reports/appium.log`.
+- **Secrets stay masked here too:** typed text is masked in Appium's log (`mobile/appium-log-filters.json`), the key
+  field is a password field (the view hierarchy shows `••••`), and each test's key stops working when its user is deleted.
+- **Which API:** the emulator reaches the machine it runs on at `10.0.2.2`, where the tests start the mock server. For
+  another environment, build with `./gradlew assembleDebug -PapiBaseUrl=https://api.qa.example`. Plain HTTP is allowed
+  only for `10.0.2.2` and `localhost` (`network_security_config.xml`).
+
+`POST /api/auth/token` now also returns the caller's `userId` (and `null` for an admin), so the app can load "my
+account" after signing in. The change only adds a field, and `tests/api/test_auth.py` covers it.
 
 ## gRPC: the same users over a second protocol
 
@@ -835,8 +911,9 @@ by its service name (`http://api:5050`), as they would reach a deployed service.
 |---|---|---|---|
 | **API + UI tests** | `docker compose run --rm tests` | ✅ | ✅ |
 | **Performance tests** | `docker compose run --rm tests pytest -m perf`, only if the first job passed; on a pull request, also only if a performance-relevant file changed (not docs, the README, or the dashboard and report styling) | normal load (`PERF_LOAD=1`): a quick check before merging | **3× load** (`PERF_LOAD=3`), on the code that gets deployed |
+| **Mobile tests** | builds the Android app, starts an Android 15 emulator, runs `scripts/mobile_test.sh` | ✅ | ✅ |
 | **QA KPIs** | `python -m utils.kpi` on the two jobs' reports, always | ✅ | ✅ |
-| **Allure report** | builds the report from both jobs' results, with history, and publishes it to GitHub Pages | - | ✅ |
+| **Allure report** | builds the report from the API + UI, performance and mobile results, with history, and publishes it to GitHub Pages | - | ✅ |
 | **Tests on AWS QA environment** | creates the environment, runs API + UI tests against it, deletes it, checks nothing is left | - | ✅ |
 
 - **Allure report** runs on merges to main only (the report is public), also when tests failed, since a red run is
@@ -896,6 +973,11 @@ by the data-driven negative tests on their first run (16 of 76 cases failed agai
 - **Bigger load tests:** k6 or Locust for longer runs (soak tests over hours, ramping to find the breaking point),
   run from CI against staging rather than a laptop.
 - **Cross-browser UI runs:** chromium, firefox and webkit in CI.
+- **iOS:** the same screens as a SwiftUI app with matching `accessibilityIdentifier`s, tested through Appium's
+  XCUITest driver on a macOS runner. The screen objects already locate views by name only; iOS would map those
+  names to accessibility ids instead of Android resource ids.
+- **Real devices:** the mobile suite on a device farm (AWS Device Farm, BrowserStack or Sauce Labs) across Android
+  versions and screen sizes, plus a release build with R8 enabled, since minification can break what debug builds hide.
 - **System-level testing on VM images (planned, not built):** run the suite against full VM images on KVM, to cover
   the operating system, drivers and boot, not only the containers tested here.
 

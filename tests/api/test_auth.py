@@ -14,6 +14,13 @@ def test_valid_api_key_return_token(client):
     assert_status(res, 200)
     assert res.json()["token"]
     assert res.json()["role"] == "user"
+    assert res.json()["userId"] == SENDER_ID          # the key's own user: clients load "my account" from it
+
+def test_admin_token_has_no_user_id(client):
+    res = client.post("/api/auth/token", json={"apiKey": ADMIN_API_KEY})
+    assert_status(res, 200)
+    assert res.json()["role"] == "admin"
+    assert res.json()["userId"] is None
 
 @pytest.mark.negative
 def test_invalid_api_key_return_401(client):
