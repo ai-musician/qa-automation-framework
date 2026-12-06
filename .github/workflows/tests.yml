@@ -224,7 +224,7 @@ jobs:
 
       # pinned to a commit, like kind and Helm above: a third-party action runs with this job's permissions
       - name: Start an Android emulator and run the mobile tests
-        uses: ReactiveCircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc   # v2.38.0
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d   # v2.38.0
         with:
           api-level: 35
           target: google_apis
